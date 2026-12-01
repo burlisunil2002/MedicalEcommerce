@@ -1032,21 +1032,25 @@ export const generateSellerInvoicePdf = async (invoice) => {
         return 0;
     };
 
-    // Seller-issued invoice identity and amounts are read from the persisted invoice payload.
+    // JEDE MEDTECH is the only supplier identity shown on this invoice.
+    const jedeName = "JEDE MEDTECH INDIA PRIVATE LIMITED";
+    const jedeGSTIN = "37AKLPA6711H1ZA";
+    const jedeAddress = "480/2, AMTZ CAMPUS, Pragathi Maiden, Visakhapatnam Steel Plant, Pedagantyada, Visakhapatnam, Andhra Pradesh, India";
+    const jedePhone = "6301427306, 9390630297";
+
     doc.setFont("helvetica", "bold");
     doc.setFontSize(14);
-    const supplierNameLines = doc.splitTextToSize(safe(invoice.supplierName, "Supplier"), 145);
+    const supplierNameLines = doc.splitTextToSize(jedeName, 145);
     doc.text(supplierNameLines, margin, 16);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     let supplierY = 16 + supplierNameLines.length * 5;
     [
-        invoice.supplierGSTIN ? `GSTIN: ${invoice.supplierGSTIN}` : null,
-        invoice.supplierAddress,
-        invoice.supplierType ? `Supplier Type: ${invoice.supplierType}` : null,
-        invoice.supplierPhone ? `Phone: ${invoice.supplierPhone}` : null,
-    ].filter(Boolean).forEach((line) => {
+        `GSTIN: ${jedeGSTIN}`,
+        jedeAddress,
+        `Phone: ${jedePhone}`,
+    ].forEach((line) => {
         const wrapped = doc.splitTextToSize(String(line), 145);
         doc.text(wrapped, margin, supplierY);
         supplierY += wrapped.length * 3.8 + 1;
@@ -1096,72 +1100,137 @@ export const generateSellerInvoicePdf = async (invoice) => {
         invoice.customerEmail ? `Email: ${invoice.customerEmail}` : null,
         invoice.customerGSTIN ? `GSTIN: ${invoice.customerGSTIN}` : null,
     ], margin);
-    const supplierEnd = drawBlock("SUPPLIER DETAILS", [
-        invoice.supplierName,
-        invoice.supplierAddress,
-        invoice.supplierGSTIN ? `GSTIN: ${invoice.supplierGSTIN}` : null,
+    const supplierEnd = drawBlock("JEDE MEDTECH DETAILS", [
+        jedeName,
+        `GSTIN: ${jedeGSTIN}`,
+        jedeAddress,
+        `Phone: ${jedePhone}`,
         invoice.placeOfSupply ? `Place of Supply: ${invoice.placeOfSupply}` : null,
     ], margin + colWidth + gap);
 
-    // Prefer explicit backend discount fields. If only original unit price and final
-    // line total exist, classify the unexplained difference as product discount only
-    // when no coupon amount is present; otherwise retain it as an unallocated discount.
-    let productDiscountTotal = 0;
-    let couponDiscountTotal = 0;
-    let unallocatedDiscountTotal = 0;
-    let grossProductTotal = 0;
-    const tableRows = items.map((item) => {
+    // Amazon-style invoice:
+    // - Product discount is derived from original line value minus the final
+    //   line amount saved on the issued invoice (no extra/unallocated discount).
+    // - The item table keeps the original invoice's main GST columns only:
+    //   GST %, GST Amount. CGST/SGST/IGST are shown in the totals section.
+    const lineBases = items.map((item) => {
         const qty = Math.max(0, toNumber(item.quantity));
-        const unitPrice = firstNumber(item.originalUnitPrice, item.listPrice, item.unitPrice, item.price);
+        const unitPrice = firstNumber(
+            item.originalUnitPrice,
+            item.listPrice,
+            item.unitPrice,
+            item.price
+        );
         const gross = roundMoney(unitPrice * qty);
-        const lineTotal = roundMoney(firstNumber(item.lineTotal, item.totalAmount, item.finalAmount));
-        const explicitProductDiscount = firstNumber(item.productDiscountAmount, item.discountAmount, item.discountTotal);
-        const explicitCoupon = firstNumber(item.couponDiscount, item.couponDiscountAmount);
-        const difference = roundMoney(Math.max(0, gross - lineTotal));
-        let productDiscount = explicitProductDiscount;
-        let couponDiscount = explicitCoupon;
-        let unallocated = Math.max(0, roundMoney(difference - productDiscount - couponDiscount));
-        if (difference > 0 && explicitProductDiscount === 0 && explicitCoupon === 0) {
-            const invoiceCouponExists = firstNumber(invoice.couponDiscount, invoice.couponAmount, invoice.couponDiscountTotal) > 0;
-            if (invoiceCouponExists) unallocated = difference;
-            else productDiscount = difference;
-        }
-        productDiscount = Math.min(gross, productDiscount);
-        couponDiscount = Math.min(Math.max(0, gross - productDiscount), couponDiscount);
-        unallocated = Math.min(Math.max(0, gross - productDiscount - couponDiscount), unallocated);
-        productDiscountTotal += productDiscount;
-        couponDiscountTotal += couponDiscount;
-        unallocatedDiscountTotal += unallocated;
-        grossProductTotal += gross;
-        return [
-            safe(item.productName),
-            safe(item.hsnCode),
-            String(qty),
-            money(unitPrice),
-            money(productDiscount),
-            money(couponDiscount),
-            money(item.taxableAmount),
-            `${roundMoney(item.gstPercentage).toFixed(2)}%`,
-            money(item.gstAmount),
-            money(lineTotal),
-        ];
+
+        // SellerInvoiceItem.LineTotal is saved from OrderItem.NetAmount /
+        // FinalPaidAmount. If absent, derive the final amount from taxable + GST.
+        const savedLineTotal = firstNumber(
+            item.lineTotal,
+            item.totalAmount,
+            item.finalAmount
+        );
+        const taxable = firstNumber(item.taxableAmount);
+        const gst = firstNumber(item.gstAmount);
+        const lineTotal = savedLineTotal > 0
+            ? roundMoney(savedLineTotal)
+            : roundMoney(taxable + gst);
+
+        return { qty, unitPrice, gross, lineTotal };
     });
+
+    const grossProductTotal = roundMoney(
+        lineBases.reduce((sum, x) => sum + x.gross, 0)
+    );
+    const lineTotalCalculated = roundMoney(
+        lineBases.reduce((sum, x) => sum + x.lineTotal, 0)
+    );
+
+    // The payment summary for this order identifies the discount as a product
+    // discount only. Therefore calculate it from the item-level original and
+    // final amounts, then total only the items belonging to this delivery batch.
+    const productDiscountTotal = roundMoney(
+        lineBases.reduce(
+            (sum, x) => sum + Math.max(0, roundMoney(x.gross - x.lineTotal)),
+            0
+        )
+    );
+
+    const tableRows = items.map((item, index) => {
+        const { qty, unitPrice, lineTotal } = lineBases[index];
+        const taxable = roundMoney(firstNumber(item.taxableAmount));
+        const gst = roundMoney(firstNumber(item.gstAmount));
+        const gstRate = roundMoney(firstNumber(item.gstPercentage, item.gstRate));
+
+        const place = String(
+            invoice.placeOfSupplyCode || invoice.placeOfSupply || ""
+        ).trim().toUpperCase();
+        const supplierStateCode = String(invoice.supplierStateCode || jedeGSTIN.slice(0, 2));
+        const normalizedPlace = place.replace(/[^A-Z0-9]/g, "");
+        const isIntraState =
+            normalizedPlace === supplierStateCode ||
+            normalizedPlace === "AP" ||
+            normalizedPlace.includes("ANDHRAPRADESH");
+
+        // Preserve the invoice's GST amount. Split it for summary only.
+        const cgst = isIntraState ? roundMoney(gst / 2) : 0;
+        const sgst = isIntraState ? roundMoney(gst - cgst) : 0;
+        const igst = isIntraState ? 0 : gst;
+
+        // Discounted unit price is the final GST-inclusive line amount
+        // divided by quantity. Taxable Value remains GST-exclusive.
+        const discountedUnitPrice = qty > 0
+            ? roundMoney(lineTotal / qty)
+            : 0;
+
+        return {
+            row: [
+                safe(item.productName),
+                safe(item.hsnCode),
+                String(qty),
+                money(discountedUnitPrice),
+                money(taxable),
+                `${gstRate.toFixed(2)}%`,
+                money(gst),
+                money(lineTotal),
+            ],
+            taxable,
+            gst,
+            cgst,
+            sgst,
+            igst,
+        };
+    });
+
+    const taxableTotalCalculated = roundMoney(
+        tableRows.reduce((sum, x) => sum + x.taxable, 0)
+    );
+    const cgstTotal = roundMoney(
+        tableRows.reduce((sum, x) => sum + x.cgst, 0)
+    );
+    const sgstTotal = roundMoney(
+        tableRows.reduce((sum, x) => sum + x.sgst, 0)
+    );
+    const igstTotal = roundMoney(
+        tableRows.reduce((sum, x) => sum + x.igst, 0)
+    );
+    const gstTotalCalculated = roundMoney(cgstTotal + sgstTotal + igstTotal);
+    const rowsForPdf = tableRows.map((x) => x.row);
 
     autoTable(doc, {
         startY: Math.max(buyerEnd, supplierEnd) + 7,
         margin: { left: margin, right: margin, bottom: 17 },
-        head: [["Product", "HSN", "Qty", "Original Unit Price", "Product Discount", "Coupon Discount", "Taxable Value", "GST %", "GST Amount", "Line Total"]],
-        body: tableRows,
+        head: [["Product / Description", "HSN/SAC", "Qty", "Unit Price (After Discount)", "Taxable Value", "GST Rate", "GST Amount", "Line Total"]],
+        body: rowsForPdf,
         theme: "grid",
         showHead: "everyPage",
         styles: { font: "helvetica", fontSize: 7, cellPadding: 2, overflow: "linebreak", valign: "middle" },
         headStyles: { fontStyle: "bold", fontSize: 7 },
         columnStyles: {
-            0: { cellWidth: 42 }, 1: { cellWidth: 15 }, 2: { cellWidth: 9, halign: "center" },
-            3: { cellWidth: 25, halign: "right" }, 4: { cellWidth: 24, halign: "right" },
-            5: { cellWidth: 23, halign: "right" }, 6: { cellWidth: 24, halign: "right" },
-            7: { cellWidth: 12, halign: "right" }, 8: { cellWidth: 23, halign: "right" },
-            9: { cellWidth: 24, halign: "right" },
+            0: { cellWidth: 43 }, 1: { cellWidth: 16 }, 2: { cellWidth: 9, halign: "center" },
+            3: { cellWidth: 32, halign: "right" }, 4: { cellWidth: 29, halign: "right" },
+            5: { cellWidth: 17, halign: "right" }, 6: { cellWidth: 25, halign: "right" },
+            7: { cellWidth: 29, halign: "right" },
         },
         didDrawPage: () => {
             doc.setFont("helvetica", "normal");
@@ -1171,40 +1240,86 @@ export const generateSellerInvoicePdf = async (invoice) => {
         },
     });
 
-    let y = (doc.lastAutoTable?.finalY || 100) + 8;
-    if (y > pageHeight - 48) { doc.addPage(); y = 18; }
+    // Responsive summary: use a right-aligned AutoTable rather than fixed text
+    // coordinates. This keeps labels and amounts together on landscape A4 and
+    // prevents the summary from drifting to the left or colliding with the table.
+    let summaryStartY = (doc.lastAutoTable?.finalY || 100) + 3;
     const shipping = firstNumber(invoice.deliveryCharge, invoice.shippingAmount, invoice.shippingCharge, invoice.shippingCost);
-    const invoiceCoupon = firstNumber(invoice.couponDiscount, invoice.couponAmount, invoice.couponDiscountTotal);
+    const invoiceTotal = firstNumber(invoice.invoiceTotal, invoice.totalAmount);
+    const summaryWidth = pageWidth - margin * 2;
+    const summaryLeft = margin;
     const summaryRows = [
-        ["Gross Product Value", roundMoney(grossProductTotal)],
-        ["Product Discount", -roundMoney(productDiscountTotal)],
-        ["Coupon Discount", -roundMoney(couponDiscountTotal || invoiceCoupon)],
-        ...(unallocatedDiscountTotal > 0 ? [["Unallocated Discount (backend breakdown required)", -roundMoney(unallocatedDiscountTotal)]] : []),
-        ["Taxable Total", invoice.taxableTotal],
-        ["GST Total", invoice.gstTotal],
-        ["Delivery / Shipping Charges", shipping],
+        ["Product Price", money(grossProductTotal)],
+        ["Product Discount", `- ${money(productDiscountTotal)}`],
+        ["Price After Discount", money(grossProductTotal - productDiscountTotal)],
+        ["Taxable Value", money(taxableTotalCalculated)],
+        ["CGST", money(cgstTotal)],
+        ["SGST", money(sgstTotal)],
+        ["IGST", money(igstTotal)],
+        ...(shipping > 0 ? [["Delivery / Shipping Charges", money(shipping)]] : []),
     ];
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    summaryRows.forEach(([label, amount]) => {
-        doc.text(String(label), right - 100, y);
-        doc.text(money(amount), right, y, { align: "right" });
-        y += 5;
-    });
-    doc.setDrawColor(170);
-    doc.line(right - 100, y - 2, right, y - 2);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(11);
-    doc.text("INVOICE TOTAL", right - 100, y + 5);
-    doc.text(money(invoice.invoiceTotal), right, y + 5, { align: "right" });
 
+    // Move the complete summary to a fresh page if there is insufficient room.
+    const estimatedSummaryHeight = summaryRows.length * 6 + 17;
+    if (summaryStartY + estimatedSummaryHeight > pageHeight - 17) {
+        doc.addPage();
+        summaryStartY = 18;
+    }
+
+    autoTable(doc, {
+        startY: summaryStartY,
+        margin: { left: margin, right: margin, bottom: 17 },
+        tableWidth: summaryWidth,
+        theme: "plain",
+        body: summaryRows,
+        styles: {
+            font: "helvetica",
+            fontSize: 8,
+            cellPadding: { top: 2, right: 2, bottom: 2, left: 2 },
+            overflow: "linebreak",
+            valign: "middle",
+        },
+        columnStyles: {
+            0: { cellWidth: summaryWidth * 0.78, halign: "right" },
+            1: { cellWidth: summaryWidth * 0.22, halign: "right" },
+        },
+        didParseCell: (data) => {
+            if (data.row.index === 2) {
+                data.cell.styles.fontStyle = "bold";
+            }
+        },
+    });
+
+    let totalY = (doc.lastAutoTable?.finalY || summaryStartY) + 2;
+    if (totalY + 13 > pageHeight - 12) {
+        doc.addPage();
+        totalY = 18;
+    }
+
+    // Invoice total stays aligned to the same right edge as the summary.
+    doc.setDrawColor(170);
+    doc.setLineWidth(0.35);
+    doc.line(summaryLeft, totalY, right, totalY);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.text("INVOICE TOTAL", summaryLeft + summaryWidth * 0.78 + 2, totalY + 7);
+    doc.text(
+        money(invoiceTotal || roundMoney(lineTotalCalculated + shipping)),
+        right - 2,
+        totalY + 7,
+        { align: "right" }
+    );
+
+    const note = "This is a computer-generated tax invoice issued by JEDE MEDTECH INDIA PRIVATE LIMITED. Product discount is calculated item-wise from original price less final line total. GST amount is shown per item; CGST/SGST or IGST breakup is shown in the summary.";
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    const note = unallocatedDiscountTotal > 0
-        ? "Note: Discount difference is shown as unallocated because the seller invoice payload does not identify its product/coupon split. Update the backend invoice DTO to provide separate discount fields."
-        : "This is a computer-generated seller tax invoice. Values are taken from the issued seller invoice record.";
     const noteLines = doc.splitTextToSize(note, pageWidth - margin * 2);
-    doc.text(noteLines, margin, Math.min(y + 15, pageHeight - 15));
+    let noteY = totalY + 15;
+    if (noteY + noteLines.length * 3.5 > pageHeight - 8) {
+        doc.addPage();
+        noteY = 18;
+    }
+    doc.text(noteLines, margin, noteY);
 
     const filename = String(invoice.invoiceNumber).replace(/[^a-zA-Z0-9._-]/g, "_");
     doc.save(`${filename}.pdf`);

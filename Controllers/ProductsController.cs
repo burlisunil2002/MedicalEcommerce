@@ -565,14 +565,22 @@ namespace VivekMedicalProducts.Controllers
                         return BadRequest(new { success = false, message = $"Please enter a valid price for '{v.Model}'." });
                     }
 
-                    if (v.ImageFiles == null || !v.ImageFiles.Any())
+                    var variantFiles = (v.ImageFiles ?? new List<IFormFile>())
+                        .Where(file => file != null && file.Length > 0)
+                        .ToList();
+
+                    if (variantFiles.Count == 0)
                     {
                         return BadRequest(new { success = false, message = $"Please upload at least one image for '{v.Model}'." });
                     }
 
-                    if (v.ImageFiles.Count > 5)
+                    if (variantFiles.Count > 5)
                     {
-                        return BadRequest(new { success = false, message = $"Maximum 5 images allowed for '{v.Model}'." });
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = $"'{v.Model}' has {variantFiles.Count} images. A maximum of 5 images is allowed per variant."
+                        });
                     }
 
                     if (v.Specifications == null || !v.Specifications.Any())
@@ -587,7 +595,7 @@ namespace VivekMedicalProducts.Controllers
                     // round-trips into effectively 1x (bounded by the
                     // slowest upload), which matters a lot for "fast" saves
                     // when a seller is uploading product photos.
-                    var filesToUpload = v.ImageFiles.Where(f => f.Length > 0).ToList();
+                    var filesToUpload = variantFiles;
                     var uploadedUrls = await Task.WhenAll(
                         filesToUpload.Select(f => _fileStorage.UploadAsync(f, "variants")));
 
@@ -1151,6 +1159,22 @@ namespace VivekMedicalProducts.Controllers
                     var existingVariant = product.Variants
                         .FirstOrDefault(x => x.ProductVariantId == v.ProductVariantId);
 
+                    var incomingVariantFiles = (v.ImageFiles ?? new List<IFormFile>())
+                        .Where(file => file != null && file.Length > 0)
+                        .ToList();
+
+                    var existingImageCount = existingVariant?.Images?.Count ?? 0;
+                    var totalImageCount = existingImageCount + incomingVariantFiles.Count;
+
+                    if (totalImageCount > 5)
+                    {
+                        return BadRequest(new
+                        {
+                            success = false,
+                            message = $"'{v.Model}' already has {existingImageCount} image(s). You can add only {Math.Max(0, 5 - existingImageCount)} more. Maximum 5 images per variant."
+                        });
+                    }
+
                     if (existingVariant != null)
                     {
                         existingVariant.Model = v.Model;
@@ -1164,21 +1188,16 @@ namespace VivekMedicalProducts.Controllers
                         existingVariant.StockQuantity = v.StockQuantity;
                         existingVariant.Status = "Active";
 
-                        if (v.ImageFiles != null && v.ImageFiles.Any())
+                        if (incomingVariantFiles.Count > 0)
                         {
-                            foreach (var img in existingVariant.Images.ToList())
-                            {
-                                _context.ProductVariantImages.Remove(img);
-                            }
-
-                            existingVariant.Images.Clear();
-
-                            // Parallel upload — same rationale as AddProducts.
-                            var filesToUpload = v.ImageFiles.Where(f => f.Length > 0).ToList();
+                            // Preserve current images and append newly uploaded images.
                             var uploadedUrls = await Task.WhenAll(
-                                filesToUpload.Select(f => _fileStorage.UploadAsync(f, "variants")));
+                                incomingVariantFiles.Select(f => _fileStorage.UploadAsync(f, "variants")));
 
-                            int order = 1;
+                            int order = (existingVariant.Images.Any()
+                                ? existingVariant.Images.Max(image => image.DisplayOrder)
+                                : 0) + 1;
+
                             foreach (var url in uploadedUrls)
                             {
                                 existingVariant.Images.Add(new ProductVariantImage
@@ -1219,9 +1238,7 @@ namespace VivekMedicalProducts.Controllers
                             Status = "Active"
                         };
 
-                        var newVariantFiles = (v.ImageFiles ?? Enumerable.Empty<IFormFile>())
-                            .Where(f => f.Length > 0)
-                            .ToList();
+                        var newVariantFiles = incomingVariantFiles;
 
                         var newVariantUrls = await Task.WhenAll(
                             newVariantFiles.Select(f => _fileStorage.UploadAsync(f, "variants")));

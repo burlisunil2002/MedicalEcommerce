@@ -431,110 +431,68 @@ export default function ProductForm({
     };
 
     const updateVariantImages = (index, files) => {
-
-        console.clear();
-
-        console.log("========== updateVariantImages ==========");
-
-        console.log("Variant Index:", index);
-
-        console.log("Received Files:", files);
-
-        console.log("Files Count:", files?.length);
-
-        if (!files || files.length === 0) {
-
-            console.error("❌ No files received.");
-
-            return;
-
-        }
-
-        const previews = files.map(file => URL.createObjectURL(file));
-
-        console.log("Generated Preview URLs:", previews);
+        const selectedFiles = Array.from(files || []).filter(file => file && file.size > 0);
+        if (!selectedFiles.length) return;
 
         setProduct(prev => {
+            const variant = prev.variants[index];
+            if (!variant) return prev;
 
-            console.log("Previous Variant:", prev.variants[index]);
+            const existingCount = variant.images?.length ?? 0;
+            const currentNewFiles = variant.imageFiles ?? [];
+            const remainingSlots = Math.max(0, 5 - existingCount - currentNewFiles.length);
 
-            const updatedVariants = prev.variants.map((variant, i) =>
+            if (remainingSlots === 0) {
+                toast.error("Each variant can have a maximum of 5 images. Remove a newly added image before adding another.");
+                return prev;
+            }
 
-                i === index
-                    ? {
+            const acceptedFiles = selectedFiles.slice(0, remainingSlots);
+            const rejectedCount = selectedFiles.length - acceptedFiles.length;
 
-                        ...variant,
+            if (rejectedCount > 0) {
+                toast.error(`Only ${remainingSlots} more image${remainingSlots === 1 ? "" : "s"} can be added. Maximum 5 images per variant.`);
+            } else {
+                toast.success(`${acceptedFiles.length} image${acceptedFiles.length === 1 ? "" : "s"} added.`);
+            }
 
-                        imageFiles: [...files],
-
-                        imagePreviews: [...previews]
-
-                    }
-                    : variant
-
-            );
-
-            console.log("Updated Variant:", updatedVariants[index]);
-
-            console.log(
-                "Updated imageFiles:",
-                updatedVariants[index].imageFiles
-            );
-
-            console.log(
-                "Updated imagePreviews:",
-                updatedVariants[index].imagePreviews
-            );
+            const newPreviews = acceptedFiles.map(file => URL.createObjectURL(file));
 
             return {
-
                 ...prev,
-
-                variants: updatedVariants
-
+                variants: prev.variants.map((item, i) =>
+                    i === index
+                        ? {
+                            ...item,
+                            imageFiles: [...currentNewFiles, ...acceptedFiles],
+                            imagePreviews: [...(item.imagePreviews ?? []), ...newPreviews]
+                        }
+                        : item
+                )
             };
-
         });
-
-        console.log("========== END ==========");
-
     };
 
-    const removeVariantImages = (variantIndex, imageIndex) => {
-
+    // Only newly selected images can be removed here; stored images are retained.
+    const removeVariantImages = (variantIndex, newImageIndex) => {
         setProduct(prev => ({
-
             ...prev,
+            variants: prev.variants.map((variant, i) => {
+                if (i !== variantIndex) return variant;
 
-            variants: prev.variants.map((variant, i) =>
+                const existingCount = variant.images?.length ?? 0;
+                const previewIndex = existingCount + newImageIndex;
+                const preview = variant.imagePreviews?.[previewIndex];
 
-                i === variantIndex
-                    ? {
+                if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
 
-                        ...variant,
-
-                        imageFiles:
-                            variant.imageFiles.filter(
-
-                                (_, idx) => idx !== imageIndex
-
-                            ),
-
-                        imagePreviews:
-                            variant.imagePreviews.filter(
-
-                                (_, idx) => idx !== imageIndex
-
-                            )
-
-                    }
-
-                    : variant
-
-            )
-
+                return {
+                    ...variant,
+                    imageFiles: (variant.imageFiles ?? []).filter((_, idx) => idx !== newImageIndex),
+                    imagePreviews: (variant.imagePreviews ?? []).filter((_, idx) => idx !== previewIndex)
+                };
+            })
         }));
-
     };
 
     const addSpecification = (
@@ -828,6 +786,14 @@ export default function ProductForm({
 
             const hasNewImages =
                 (variant.imageFiles?.length ?? 0) > 0;
+
+            const totalVariantImages =
+                (variant.images?.length ?? 0) + (variant.imageFiles?.length ?? 0);
+
+            if (totalVariantImages > 5) {
+                e[`images_${index}`] =
+                    `A maximum of 5 images is allowed for "${variant.model || "this variant"}".`;
+            }
 
             if (
                 mode === "add" &&
