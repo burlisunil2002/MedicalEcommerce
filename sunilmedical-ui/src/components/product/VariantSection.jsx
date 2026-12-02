@@ -13,20 +13,15 @@ export default function VariantSection({
     removeSpecification,
     updateSpecification
 }) {
-    // Preserve the original array index because ProductForm's errors use keys
-    // such as price_0, model_1 and images_2.
+    // Preserve original indices because validation errors use keys such as price_1.
     const activeVariants = variants
         .map((variant, originalIndex) => ({ variant, originalIndex }))
         .filter(({ variant }) => variant.status !== "Inactive");
 
-    const hasVariantErrors = Object.keys(errors).some((key) =>
-        /^(variants|variant_\d+|model_\d+|price_\d+|stock_\d+|images_\d+|specifications_\d+)$/i.test(key)
-    );
-
     return (
         <section
             id="variant-section"
-            className="mb-8 rounded-3xl bg-white p-5 shadow-lg sm:p-8"
+            className="mb-8 scroll-mt-24 rounded-3xl bg-white p-5 shadow-lg sm:p-8"
             aria-labelledby="variants-heading"
         >
             <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -35,10 +30,7 @@ export default function VariantSection({
                         Product Variants
                     </h2>
                     <p className="mt-1 text-gray-500">
-                        Add as many models, sizes and prices as required. There is no variant-count limit.
-                    </p>
-                    <p className="mt-2 text-sm font-semibold text-blue-700">
-                        {activeVariants.length} active variant{activeVariants.length === 1 ? "" : "s"}
+                        Add different models, sizes and prices.
                     </p>
                 </div>
 
@@ -51,27 +43,8 @@ export default function VariantSection({
                 </button>
             </div>
 
-            {errors.variants && (
-                <div
-                    id="variants"
-                    role="alert"
-                    tabIndex={-1}
-                    className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700"
-                >
-                    <p className="font-semibold">Please check your product variants.</p>
-                    <p className="mt-1">{errors.variants}</p>
-                </div>
-            )}
-
-            {hasVariantErrors && !errors.variants && (
-                <div
-                    role="status"
-                    className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
-                >
-                    One or more variant fields need attention. Check the highlighted fields below.
-                </div>
-            )}
-
+            {/* Validation messages are handled by ProductForm's toast.
+                Keep field-level error styling but no summary banner here. */}
             <div className="space-y-6 sm:space-y-8">
                 {activeVariants.map(({ variant, originalIndex }) => (
                     <div

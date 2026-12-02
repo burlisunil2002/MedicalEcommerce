@@ -513,84 +513,72 @@ export default function VariantCard({
                 </div>
 
             </div>
-            {/* ================= IMAGE ================= */}
-
-            {/* ================= IMAGE ================= */}
-
+            {/* ================= VARIANT IMAGES ================= */}
             <div className="mt-8">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="mb-3 flex items-center justify-between gap-3">
                     <label className="block font-semibold">Variant Images</label>
                     <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
                         {(variant.images?.length ?? 0) + (variant.imageFiles?.length ?? 0)} / 5 images
                     </span>
                 </div>
 
-                {(variant.imagePreviews?.length > 0) && (
-                    <div className="mb-5 grid grid-cols-2 gap-4 md:grid-cols-4">
-                        {variant.imagePreviews.map((img, idx) => {
-                            const existingCount = variant.images?.length ?? 0;
-                            const isNewUpload = idx >= existingCount;
-                            const newUploadIndex = idx - existingCount;
-
-                            return (
-                                <div key={`${idx}-${img}`} className="relative">
-                                    <img
-                                        src={img}
-                                        alt={`Variant ${index + 1} image ${idx + 1}`}
-                                        className="h-36 w-full rounded-xl border object-cover"
-                                    />
-                                    {isNewUpload && (
-                                        <button
-                                            type="button"
-                                            aria-label={`Remove newly added image ${newUploadIndex + 1}`}
-                                            onClick={() => removeVariantImages(index, newUploadIndex)}
-                                            className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-white shadow hover:bg-red-700"
-                                        >
-                                            ✕
-                                        </button>
-                                    )}
-                                </div>
-                            );
-                        })}
+                {variant.imagePreviews?.length > 0 && (
+                    <div className="grid grid-cols-2 gap-4 mb-5 sm:grid-cols-3 lg:grid-cols-4">
+                        {variant.imagePreviews.map((img, idx) => (
+                            <div key={`${variant.productVariantId || index}-${idx}`} className="relative overflow-hidden rounded-xl border border-gray-200 bg-white">
+                                <img
+                                    src={img}
+                                    alt={`Variant image ${idx + 1}`}
+                                    className="h-28 w-full object-cover sm:h-32"
+                                />
+                                <button
+                                    type="button"
+                                    aria-label={`Remove variant image ${idx + 1}`}
+                                    title="Remove image"
+                                    onClick={() => removeVariantImages(index, idx)}
+                                    className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-red-600 text-lg font-bold text-white shadow-md transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-300"
+                                >
+                                    ×
+                                </button>
+                                <span className="absolute bottom-2 left-2 rounded bg-black/65 px-2 py-1 text-[10px] text-white">
+                                    {idx < (variant.images?.length ?? 0) ? "Saved" : "New"}
+                                </span>
+                            </div>
+                        ))}
                     </div>
                 )}
 
-                <label
-                    htmlFor={`images_${index}`}
-                    className={`flex min-h-44 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-blue-300 p-5 text-center transition hover:bg-blue-50 ${(variant.images?.length ?? 0) + (variant.imageFiles?.length ?? 0) >= 5
-                            ? "cursor-not-allowed opacity-60"
-                            : "cursor-pointer"
-                        } ${errors[`images_${index}`] ? "border-red-500 bg-red-50 ring-2 ring-red-100" : ""}`}
-                >
-                    <div className="text-4xl">📷</div>
-                    <p className="mt-3 font-semibold">Upload Variant Images</p>
-                    <p className="text-sm text-gray-500">PNG / JPG / WEBP · Maximum 5 images per variant</p>
-                    <p className="mt-1 text-xs text-gray-500">
-                        {(variant.images?.length ?? 0) + (variant.imageFiles?.length ?? 0) >= 5
-                            ? "Image limit reached"
-                            : `${5 - ((variant.images?.length ?? 0) + (variant.imageFiles?.length ?? 0))} image slot(s) remaining`}
-                    </p>
-
-                    <input
-                        id={`images_${index}`}
-                        name={`Variants[${index}].ImageFiles`}
-                        multiple
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        disabled={(variant.images?.length ?? 0) + (variant.imageFiles?.length ?? 0) >= 5}
-                        aria-invalid={Boolean(errors[`images_${index}`])}
-                        aria-describedby={errors[`images_${index}`] ? `images_${index}-error` : undefined}
-                        className="sr-only"
-                        onChange={(e) => {
-                            const files = Array.from(e.target.files || []);
-                            if (typeof updateVariantImages === "function") updateVariantImages(index, files);
-                            e.target.value = "";
-                        }}
-                    />
-                </label>
+                {(variant.images?.length ?? 0) + (variant.imageFiles?.length ?? 0) < 5 ? (
+                    <label
+                        htmlFor={`images_${index}`}
+                        className={`flex min-h-36 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-blue-300 bg-white px-4 py-6 text-center transition hover:bg-blue-50 cursor-pointer ${errors[`images_${index}`] ? "border-red-500 bg-red-50 ring-2 ring-red-100" : ""}`}
+                    >
+                        <div className="text-3xl">📷</div>
+                        <p className="mt-2 font-semibold text-gray-800">Upload Variant Images</p>
+                        <p className="mt-1 text-xs text-gray-500">PNG / JPG / WEBP · Maximum 5 images per variant</p>
+                        <input
+                            id={`images_${index}`}
+                            name={`Variants[${index}].ImageFiles`}
+                            multiple
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            aria-invalid={Boolean(errors[`images_${index}`])}
+                            className="sr-only"
+                            onChange={(e) => {
+                                const files = Array.from(e.target.files || []);
+                                updateVariantImages(index, files);
+                                e.target.value = "";
+                            }}
+                        />
+                    </label>
+                ) : (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                        Maximum of 5 images reached. Remove an image to upload another.
+                    </div>
+                )}
 
                 {errors[`images_${index}`] && (
-                    <p id={`images_${index}-error`} role="alert" className="mt-2 text-sm font-medium text-red-600">
+                    <p id={`images_${index}-error`} role="alert" className="mt-2 text-sm text-red-600">
                         {errors[`images_${index}`]}
                     </p>
                 )}

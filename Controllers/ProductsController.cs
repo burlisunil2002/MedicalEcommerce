@@ -191,7 +191,6 @@ namespace VivekMedicalProducts.Controllers
                     isHotDeal = p.IsHotDeal,
                     discount = p.DiscountPercentage,
                     dealEndDate = p.DealEndDate,
-                    deliveryDays = p.DeliveryDays,
 
                     // Use active variants consistently for price range and default variant.
                     minPrice = p.Variants
@@ -266,7 +265,6 @@ namespace VivekMedicalProducts.Controllers
                     priceType = p.PriceType,
                     isHotDeal = p.IsHotDeal,
                     discount = p.DiscountPercentage,
-                    deliveryDays = p.DeliveryDays,
 
                     minPrice = p.Variants
                         .Where(v => v.Status == "Active")
@@ -470,19 +468,6 @@ namespace VivekMedicalProducts.Controllers
                     return BadRequest(new { success = false, message = "Description is required." });
                 }
 
-                if (string.IsNullOrWhiteSpace(product.HSNCode))
-                {
-                    return BadRequest(new { success = false, message = "HSN Code is required." });
-                }
-
-                if (product.DeliveryDays < 1 || product.DeliveryDays > 365)
-                {
-                    return BadRequest(new { success = false, message = "Delivery days must be between 1 and 365." });
-                }
-
-                // Normalize the mandatory tax classification code before persistence.
-                product.HSNCode = product.HSNCode.Trim();
-
                 if (imageFile == null || imageFile.Length == 0)
                 {
                     return BadRequest(new { success = false, message = "Please upload a product image." });
@@ -565,22 +550,14 @@ namespace VivekMedicalProducts.Controllers
                         return BadRequest(new { success = false, message = $"Please enter a valid price for '{v.Model}'." });
                     }
 
-                    var variantFiles = (v.ImageFiles ?? new List<IFormFile>())
-                        .Where(file => file != null && file.Length > 0)
-                        .ToList();
-
-                    if (variantFiles.Count == 0)
+                    if (v.ImageFiles == null || !v.ImageFiles.Any())
                     {
                         return BadRequest(new { success = false, message = $"Please upload at least one image for '{v.Model}'." });
                     }
 
-                    if (variantFiles.Count > 5)
+                    if (v.ImageFiles.Count > 5)
                     {
-                        return BadRequest(new
-                        {
-                            success = false,
-                            message = $"'{v.Model}' has {variantFiles.Count} images. A maximum of 5 images is allowed per variant."
-                        });
+                        return BadRequest(new { success = false, message = $"Maximum 5 images allowed for '{v.Model}'." });
                     }
 
                     if (v.Specifications == null || !v.Specifications.Any())
@@ -595,7 +572,7 @@ namespace VivekMedicalProducts.Controllers
                     // round-trips into effectively 1x (bounded by the
                     // slowest upload), which matters a lot for "fast" saves
                     // when a seller is uploading product photos.
-                    var filesToUpload = variantFiles;
+                    var filesToUpload = v.ImageFiles.Where(f => f.Length > 0).ToList();
                     var uploadedUrls = await Task.WhenAll(
                         filesToUpload.Select(f => _fileStorage.UploadAsync(f, "variants")));
 
@@ -639,7 +616,6 @@ namespace VivekMedicalProducts.Controllers
                         product.PriceType,
                         product.GSTPercentage,
                         product.HSNCode,
-                        product.DeliveryDays,
                         product.Status,
                         product.SellerId,
                         Variants = product.Variants.Select(v => new
@@ -824,7 +800,6 @@ namespace VivekMedicalProducts.Controllers
                         p.IsHotDeal,
                         p.DiscountPercentage,
                         p.DealEndDate,
-                        p.DeliveryDays,
                         p.Status,
                         p.CreatedDate,
                         p.SellerId,
@@ -1021,7 +996,6 @@ namespace VivekMedicalProducts.Controllers
                     product.PriceType,
                     product.GSTPercentage,
                     product.HSNCode,
-                    product.DeliveryDays,
                     product.Weight,
                     product.IsHotDeal,
                     product.DiscountPercentage,
@@ -1066,16 +1040,6 @@ namespace VivekMedicalProducts.Controllers
                     return BadRequest(new { success = false, message = "Description is required." });
                 }
 
-                if (string.IsNullOrWhiteSpace(model.HSNCode))
-                {
-                    return BadRequest(new { success = false, message = "HSN Code is required." });
-                }
-
-                if (model.DeliveryDays < 1 || model.DeliveryDays > 365)
-                {
-                    return BadRequest(new { success = false, message = "Delivery days must be between 1 and 365." });
-                }
-
                 if (model.Variants == null || !model.Variants.Any())
                 {
                     return BadRequest(new { success = false, message = "Please add at least one variant." });
@@ -1098,8 +1062,7 @@ namespace VivekMedicalProducts.Controllers
                 product.Description = model.Description;
                 product.PriceType = model.PriceType;
                 product.GSTPercentage = model.GSTPercentage;
-                product.HSNCode = model.HSNCode.Trim();
-                product.DeliveryDays = model.DeliveryDays;
+                product.HSNCode = model.HSNCode;
                 product.Weight = model.Weight;
                 product.BatchNumber = model.BatchNumber;
                 product.IsFragile = model.IsFragile;
@@ -1137,6 +1100,50 @@ namespace VivekMedicalProducts.Controllers
 
                 #endregion
 
+                #region Remove Selected Variant Images
+
+                // IDs are submitted by ProductForm when the user clicks the
+                // remove button on an already-saved variant image.
+                var deletedVariantImageIds = Request.Form
+                    .Where(pair => string.Equals(
+                        pair.Key,
+                        "DeletedVariantImageIds",
+                        StringComparison.OrdinalIgnoreCase))
+                    .SelectMany(pair => pair.Value.ToArray())
+                    .SelectMany(value => (value ?? string.Empty)
+                        .Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    .Select(value => int.TryParse(value.Trim(), out var parsed) ? parsed : 0)
+                    .Where(value => value > 0)
+                    .Distinct()
+                    .ToHashSet();
+
+                if (deletedVariantImageIds.Count > 0)
+                {
+                    var imagesToDelete = product.Variants
+                        .SelectMany(variant => variant.Images)
+                        .Where(image => deletedVariantImageIds.Contains(image.Id))
+                        .ToList();
+
+                    _context.ProductVariantImages.RemoveRange(imagesToDelete);
+
+                    foreach (var variant in product.Variants)
+                    {
+                        var removedIds = variant.Images
+                            .Where(image => deletedVariantImageIds.Contains(image.Id))
+                            .Select(image => image.Id)
+                            .ToHashSet();
+
+                        foreach (var image in variant.Images
+                            .Where(image => removedIds.Contains(image.Id))
+                            .ToList())
+                        {
+                            variant.Images.Remove(image);
+                        }
+                    }
+                }
+
+                #endregion
+
                 #region Save Variants
 
                 foreach (var v in model.Variants)
@@ -1159,22 +1166,6 @@ namespace VivekMedicalProducts.Controllers
                     var existingVariant = product.Variants
                         .FirstOrDefault(x => x.ProductVariantId == v.ProductVariantId);
 
-                    var incomingVariantFiles = (v.ImageFiles ?? new List<IFormFile>())
-                        .Where(file => file != null && file.Length > 0)
-                        .ToList();
-
-                    var existingImageCount = existingVariant?.Images?.Count ?? 0;
-                    var totalImageCount = existingImageCount + incomingVariantFiles.Count;
-
-                    if (totalImageCount > 5)
-                    {
-                        return BadRequest(new
-                        {
-                            success = false,
-                            message = $"'{v.Model}' already has {existingImageCount} image(s). You can add only {Math.Max(0, 5 - existingImageCount)} more. Maximum 5 images per variant."
-                        });
-                    }
-
                     if (existingVariant != null)
                     {
                         existingVariant.Model = v.Model;
@@ -1188,22 +1179,37 @@ namespace VivekMedicalProducts.Controllers
                         existingVariant.StockQuantity = v.StockQuantity;
                         existingVariant.Status = "Active";
 
-                        if (incomingVariantFiles.Count > 0)
-                        {
-                            // Preserve current images and append newly uploaded images.
-                            var uploadedUrls = await Task.WhenAll(
-                                incomingVariantFiles.Select(f => _fileStorage.UploadAsync(f, "variants")));
+                        var filesToUpload = (v.ImageFiles ?? new List<IFormFile>())
+                            .Where(file => file != null && file.Length > 0)
+                            .ToList();
 
-                            int order = (existingVariant.Images.Any()
-                                ? existingVariant.Images.Max(image => image.DisplayOrder)
-                                : 0) + 1;
+                        // Retain saved images unless the user explicitly removed
+                        // them. Enforce the 5-image limit after deletions.
+                        if (existingVariant.Images.Count + filesToUpload.Count > 5)
+                        {
+                            return BadRequest(new
+                            {
+                                success = false,
+                                message = $"Variant '{v.Model}' can have a maximum of 5 images."
+                            });
+                        }
+
+                        if (filesToUpload.Count > 0)
+                        {
+                            var uploadedUrls = await Task.WhenAll(
+                                filesToUpload.Select(file => _fileStorage.UploadAsync(file, "variants")));
+
+                            var nextDisplayOrder = existingVariant.Images
+                                .Select(image => image.DisplayOrder)
+                                .DefaultIfEmpty(0)
+                                .Max() + 1;
 
                             foreach (var url in uploadedUrls)
                             {
                                 existingVariant.Images.Add(new ProductVariantImage
                                 {
                                     ImageUrl = url,
-                                    DisplayOrder = order++
+                                    DisplayOrder = nextDisplayOrder++
                                 });
                             }
                         }
@@ -1238,7 +1244,9 @@ namespace VivekMedicalProducts.Controllers
                             Status = "Active"
                         };
 
-                        var newVariantFiles = incomingVariantFiles;
+                        var newVariantFiles = (v.ImageFiles ?? Enumerable.Empty<IFormFile>())
+                            .Where(f => f.Length > 0)
+                            .ToList();
 
                         var newVariantUrls = await Task.WhenAll(
                             newVariantFiles.Select(f => _fileStorage.UploadAsync(f, "variants")));
@@ -1283,7 +1291,6 @@ namespace VivekMedicalProducts.Controllers
                         product.PriceType,
                         product.GSTPercentage,
                         product.HSNCode,
-                        product.DeliveryDays,
                         product.Weight,
                         product.IsHotDeal,
                         product.DiscountPercentage,
@@ -1433,8 +1440,7 @@ namespace VivekMedicalProducts.Controllers
                         p.PriceType,
                         p.IsHotDeal,
                         p.DiscountPercentage,
-                        p.DealEndDate,
-                        p.DeliveryDays
+                        p.DealEndDate
                     })
                     .FirstOrDefaultAsync(cancellationToken);
 
@@ -1510,7 +1516,6 @@ namespace VivekMedicalProducts.Controllers
 
                         isHotDeal = p.IsHotDeal,
                         discount = p.DiscountPercentage,
-                        deliveryDays = p.DeliveryDays,
 
                         defaultVariant = p.Variants
                             .Where(v => v.Status == "Active")
@@ -1598,7 +1603,6 @@ namespace VivekMedicalProducts.Controllers
                             isHotDeal = p.IsHotDeal,
                             discountPercentage = p.DiscountPercentage,
                             gstPercentage = p.GSTPercentage,
-                            deliveryDays = p.DeliveryDays,
 
                             variants = p.Variants
                                 .Where(v => v.Status == "Active")

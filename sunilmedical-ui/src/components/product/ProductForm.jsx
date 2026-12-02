@@ -248,6 +248,8 @@ export default function ProductForm({
                     images:
                         v.images || [],
 
+                    deletedImageIds: [],
+
                     specifications:
                         v.specifications || []
 
@@ -431,65 +433,93 @@ export default function ProductForm({
     };
 
     const updateVariantImages = (index, files) => {
-        const selectedFiles = Array.from(files || []).filter(file => file && file.size > 0);
-        if (!selectedFiles.length) return;
+        if (!files?.length) return;
 
-        setProduct(prev => {
-            const variant = prev.variants[index];
-            if (!variant) return prev;
+        setProduct(prev => ({
+            ...prev,
+            variants: prev.variants.map((variant, i) => {
+                if (i !== index) return variant;
 
-            const existingCount = variant.images?.length ?? 0;
-            const currentNewFiles = variant.imageFiles ?? [];
-            const remainingSlots = Math.max(0, 5 - existingCount - currentNewFiles.length);
+                const existingCount = variant.images?.length ?? 0;
+                const currentNewFiles = variant.imageFiles ?? [];
+                const currentCount = existingCount + currentNewFiles.length;
+                const available = Math.max(0, 5 - currentCount);
+                const acceptedFiles = files.slice(0, available);
 
-            if (remainingSlots === 0) {
-                toast.error("Each variant can have a maximum of 5 images. Remove a newly added image before adding another.");
-                return prev;
-            }
+                if (acceptedFiles.length < files.length) {
+                    toast.error(`A variant can have a maximum of 5 images. ${available} slot(s) remaining.`);
+                }
 
-            const acceptedFiles = selectedFiles.slice(0, remainingSlots);
-            const rejectedCount = selectedFiles.length - acceptedFiles.length;
+                const newPreviews = acceptedFiles.map(file => URL.createObjectURL(file));
 
-            if (rejectedCount > 0) {
-                toast.error(`Only ${remainingSlots} more image${remainingSlots === 1 ? "" : "s"} can be added. Maximum 5 images per variant.`);
-            } else {
-                toast.success(`${acceptedFiles.length} image${acceptedFiles.length === 1 ? "" : "s"} added.`);
-            }
-
-            const newPreviews = acceptedFiles.map(file => URL.createObjectURL(file));
-
-            return {
-                ...prev,
-                variants: prev.variants.map((item, i) =>
-                    i === index
-                        ? {
-                            ...item,
-                            imageFiles: [...currentNewFiles, ...acceptedFiles],
-                            imagePreviews: [...(item.imagePreviews ?? []), ...newPreviews]
-                        }
-                        : item
-                )
-            };
-        });
+                return {
+                    ...variant,
+                    imageFiles: [...currentNewFiles, ...acceptedFiles],
+                    imagePreviews: [...(variant.imagePreviews ?? []), ...newPreviews]
+                };
+            })
+        }));
     };
 
-    // Only newly selected images can be removed here; stored images are retained.
-    const removeVariantImages = (variantIndex, newImageIndex) => {
+    // imageIndex refers to the displayed image order:
+    // saved server images first, followed by newly selected local files.
+    const removeVariantImages = (variantIndex, imageIndex) => {
         setProduct(prev => ({
             ...prev,
             variants: prev.variants.map((variant, i) => {
                 if (i !== variantIndex) return variant;
 
-                const existingCount = variant.images?.length ?? 0;
-                const previewIndex = existingCount + newImageIndex;
-                const preview = variant.imagePreviews?.[previewIndex];
+                const savedImages = variant.images ?? [];
+                const newFiles = variant.imageFiles ?? [];
+                const previews = variant.imagePreviews ?? [];
 
-                if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
+                if (imageIndex < 0 || imageIndex >= previews.length) return variant;
+
+                if (imageIndex < savedImages.length) {
+                    const imageToDelete = savedImages[imageIndex];
+                    // API responses may be camelCase or PascalCase depending
+                    // on serializer configuration. Support the actual entity PK
+                    // (Id) as well as common DTO aliases.
+                    const rawImageId =
+                        imageToDelete?.id ??
+                        imageToDelete?.Id ??
+                        imageToDelete?.productVariantImageId ??
+                        imageToDelete?.ProductVariantImageId ??
+                        imageToDelete?.variantImageId ??
+                        imageToDelete?.VariantImageId;
+
+                    const imageId = Number(rawImageId);
+
+                    if (Number.isInteger(imageId) && imageId > 0) {
+                        const nextDeletedIds = [...new Set([
+                            ...(variant.deletedImageIds ?? []).map(Number),
+                            imageId
+                        ])];
+
+                        toast.success("Image removed from this variant. Save the product to confirm the change.");
+
+                        return {
+                            ...variant,
+                            images: savedImages.filter((_, idx) => idx !== imageIndex),
+                            imagePreviews: previews.filter((_, idx) => idx !== imageIndex),
+                            deletedImageIds: nextDeletedIds
+                        };
+                    }
+
+                    toast.error("Could not identify this saved image. Refresh the product and try again.");
+                    return variant;
+                }
+
+                const newFileIndex = imageIndex - savedImages.length;
+                const removedPreview = previews[imageIndex];
+                if (typeof removedPreview === "string" && removedPreview.startsWith("blob:")) {
+                    URL.revokeObjectURL(removedPreview);
+                }
 
                 return {
                     ...variant,
-                    imageFiles: (variant.imageFiles ?? []).filter((_, idx) => idx !== newImageIndex),
-                    imagePreviews: (variant.imagePreviews ?? []).filter((_, idx) => idx !== previewIndex)
+                    imageFiles: newFiles.filter((_, idx) => idx !== newFileIndex),
+                    imagePreviews: previews.filter((_, idx) => idx !== imageIndex)
                 };
             })
         }));
@@ -780,19 +810,12 @@ export default function ProductForm({
 
             // Add Product requires new variant images.
             // During editing, existing images can be retained.
-            const hasExistingImages =
-                (variant.images?.length ?? 0) > 0 ||
-                (variant.imagePreviews?.length ?? 0) > 0;
-
-            const hasNewImages =
-                (variant.imageFiles?.length ?? 0) > 0;
-
-            const totalVariantImages =
-                (variant.images?.length ?? 0) + (variant.imageFiles?.length ?? 0);
+            const hasExistingImages = (variant.images?.length ?? 0) > 0;
+            const hasNewImages = (variant.imageFiles?.length ?? 0) > 0;
+            const totalVariantImages = (variant.images?.length ?? 0) + (variant.imageFiles?.length ?? 0);
 
             if (totalVariantImages > 5) {
-                e[`images_${index}`] =
-                    `A maximum of 5 images is allowed for "${variant.model || "this variant"}".`;
+                e[`images_${index}`] = "A maximum of 5 images is allowed per variant.";
             }
 
             if (
@@ -1141,6 +1164,12 @@ export default function ProductForm({
                     `Variants[${i}].Status`,
                     variant.status
                 );
+
+                // Sent separately so the API can remove only the selected
+                // saved images while retaining all other existing images.
+                (variant.deletedImageIds ?? []).forEach(imageId => {
+                    formData.append("DeletedVariantImageIds", String(imageId));
+                });
 
                 variant.imageFiles?.forEach(file => {
 
