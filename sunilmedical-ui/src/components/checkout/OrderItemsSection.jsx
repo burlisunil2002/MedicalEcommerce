@@ -610,7 +610,7 @@ const OrderItemRow = memo(
                                     size={13}
                                 />
 
-                                Delivery available
+                                 In Stock
                             </span>
 
                         </div>

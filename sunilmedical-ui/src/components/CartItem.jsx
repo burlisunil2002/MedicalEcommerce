@@ -63,20 +63,25 @@ const CartItem = memo(function CartItem({
     const price =
         Number(item?.price ?? 0);
 
+    // The cart API must include isHotDeal/IsHotDeal on each cart item
+    // (or on its nested product). Never trust a discounted finalPrice
+    // unless the seller explicitly accepted the Hot Deal.
+    const isHotDealAccepted =
+        (item?.isHotDeal ?? item?.IsHotDeal ??
+            item?.product?.isHotDeal ?? item?.product?.IsHotDeal) === true;
+
     const finalPriceValue =
-        Number(item?.finalPrice);
+        Number(item?.finalPrice ?? item?.finalUnitPrice);
 
     const finalPrice =
-        Number.isFinite(
-            finalPriceValue
-        )
+        isHotDealAccepted && Number.isFinite(finalPriceValue)
             ? finalPriceValue
             : price;
 
     const discount =
-        Number(
-            item?.discountPercentage ?? 0
-        );
+        isHotDealAccepted
+            ? Number(item?.discountPercentage ?? item?.product?.discountPercentage ?? 0)
+            : 0;
 
     const subtotal =
         finalPrice * qty;

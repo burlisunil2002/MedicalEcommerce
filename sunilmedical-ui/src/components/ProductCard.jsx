@@ -1,4 +1,5 @@
-﻿import { useMemo } from "react";
+﻿
+import { useMemo } from "react";
 import { Heart, Truck } from "lucide-react";
 import { useWishlist } from "../context/WishlistContext";
 import AddToCartButton from "../components/AddToCartButton";
@@ -13,6 +14,7 @@ export default function ProductCard({ p, setMessage }) {
         const id = p?.id ?? p?.Id;
         const name = p?.name ?? p?.Name ?? "Medical Product";
         const brand = p?.brand ?? p?.Brand ?? "";
+
         const imageUrl =
             defaultVariant?.imageUrl ??
             defaultVariant?.ImageUrl ??
@@ -27,30 +29,93 @@ export default function ProductCard({ p, setMessage }) {
             defaultVariant?.ModelName ??
             "";
 
-        const price = Number(
+        const price = Math.max(0, Number(
             defaultVariant?.price ??
             defaultVariant?.Price ??
             p?.price ??
             p?.Price ??
             0
-        );
+        ));
 
         const discount = Math.max(
             0,
-            Math.min(100, Number(p?.discount ?? p?.DiscountPercentage ?? 0))
+            Math.min(100, Number(
+                p?.discountPercentage ??
+                p?.DiscountPercentage ??
+                p?.discount ??
+                0
+            ))
         );
 
-        const finalPrice = discount > 0
-            ? price - (price * discount) / 100
+        // Support common API deal date property names.
+        const dealStartRaw =
+            p?.dealStartDate ??
+            p?.DealStartDate ??
+            p?.offerStartDate ??
+            p?.OfferStartDate ??
+            p?.discountStartDate ??
+            p?.DiscountStartDate;
+
+        const dealEndRaw =
+            p?.dealEndDate ??
+            p?.DealEndDate ??
+            p?.offerEndDate ??
+            p?.OfferEndDate ??
+            p?.discountEndDate ??
+            p?.DiscountEndDate;
+
+        const now = Date.now();
+        const startTime = dealStartRaw
+            ? new Date(dealStartRaw).getTime()
+            : null;
+        const endTime = dealEndRaw
+            ? new Date(dealEndRaw).getTime()
+            : null;
+
+        const validStart =
+            startTime === null ||
+            (Number.isFinite(startTime) && now >= startTime);
+
+        const validEnd =
+            endTime === null ||
+            (Number.isFinite(endTime) && now <= endTime);
+
+        // A discount is valid only when the seller explicitly accepted
+        // the Hot Deal checkbox. Never infer acceptance from a percentage
+        // or date being present.
+        const isHotDealAccepted =
+            (p?.isHotDeal ?? p?.IsHotDeal) === true;
+
+        // A Hot Deal must have a valid end date and must not be expired.
+        // The start date is optional; if supplied, it must also be valid.
+        const hasValidEndDate =
+            endTime !== null &&
+            Number.isFinite(endTime) &&
+            now <= endTime;
+
+        const isDealActive =
+            isHotDealAccepted &&
+            discount > 0 &&
+            hasValidEndDate &&
+            validStart &&
+            validEnd;
+
+        const finalPrice = isDealActive
+            ? Math.round((price - (price * discount) / 100 + Number.EPSILON) * 100) / 100
             : price;
 
-        const priceType = String(p?.priceType ?? p?.PriceType ?? "").toLowerCase();
+        const priceType = String(
+            p?.priceType ?? p?.PriceType ?? ""
+        ).toLowerCase();
 
-        // Prefer delivery days supplied by the product API; do not show a hard-coded range.
-        const deliveryDays = Number(p?.deliveryDays ?? p?.DeliveryDays ?? 0);
-        const deliveryEstimate = Number.isFinite(deliveryDays) && deliveryDays > 0
-            ? `${Math.max(1, deliveryDays - 1)}-${deliveryDays} ${deliveryDays === 1 ? "day" : "days"}`
-            : null;
+        const deliveryDays = Number(
+            p?.deliveryDays ?? p?.DeliveryDays ?? 0
+        );
+
+        const deliveryEstimate =
+            Number.isFinite(deliveryDays) && deliveryDays > 0
+                ? `${Math.max(1, deliveryDays - 1)}-${deliveryDays} ${deliveryDays === 1 ? "day" : "days"}`
+                : null;
 
         return {
             id,
@@ -61,11 +126,12 @@ export default function ProductCard({ p, setMessage }) {
             price,
             discount,
             finalPrice,
-            isDeal: discount > 0,
+            isDeal: isDealActive,
             isRFQ: priceType !== "normal",
-            deliveryDays: Number.isFinite(deliveryDays) && deliveryDays > 0
-                ? deliveryDays
-                : null,
+            deliveryDays:
+                Number.isFinite(deliveryDays) && deliveryDays > 0
+                    ? deliveryDays
+                    : null,
             deliveryEstimate,
         };
     }, [p, defaultVariant]);
@@ -82,6 +148,7 @@ export default function ProductCard({ p, setMessage }) {
 
     const handleWishlist = async (event) => {
         event.stopPropagation();
+
         await toggleWishlist({
             ...p,
             id: data.id,
@@ -124,7 +191,10 @@ export default function ProductCard({ p, setMessage }) {
                     aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
                     className="absolute right-2 top-2 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-500 shadow-sm backdrop-blur transition hover:border-rose-200 hover:text-rose-500 active:scale-95"
                 >
-                    <Heart size={15} fill={wishlisted ? "currentColor" : "none"} />
+                    <Heart
+                        size={15}
+                        fill={wishlisted ? "currentColor" : "none"}
+                    />
                 </button>
 
                 <img
@@ -153,26 +223,30 @@ export default function ProductCard({ p, setMessage }) {
                 </button>
 
                 {data.modelName && (
-                    <p className="mt-1 truncate text-[10px] font-medium text-slate-500 sm:text-xs" title={data.modelName}>
+                    <p className="mt-1 truncate text-[10px] font-medium text-slate-500 sm:text-xs">
                         Model: <span className="font-semibold text-slate-700">{data.modelName}</span>
                     </p>
                 )}
 
                 <div className="mt-2 min-h-[48px]">
                     {data.isRFQ ? (
-                        <p className="text-xs font-bold text-orange-600 sm:text-sm">Price on Request</p>
+                        <p className="text-xs font-bold text-orange-600 sm:text-sm">
+                            Price on Request
+                        </p>
                     ) : (
                         <>
                             <div className="flex flex-wrap items-baseline gap-1.5">
                                 <span className="text-base font-extrabold tracking-tight text-slate-950 sm:text-lg">
                                     ₹{Math.round(data.finalPrice).toLocaleString("en-IN")}
                                 </span>
+
                                 {data.isDeal && (
                                     <span className="text-[10px] text-slate-400 line-through sm:text-xs">
                                         ₹{Math.round(data.price).toLocaleString("en-IN")}
                                     </span>
                                 )}
                             </div>
+
                             {data.isDeal && (
                                 <p className="mt-0.5 text-[9px] font-bold text-emerald-600 sm:text-[10px]">
                                     Save ₹{Math.round(data.price - data.finalPrice).toLocaleString("en-IN")}
@@ -185,9 +259,7 @@ export default function ProductCard({ p, setMessage }) {
                 {!data.isRFQ && data.deliveryDays && (
                     <div className="mt-1 flex items-center gap-1 text-[9px] font-medium text-slate-500 sm:text-[10px]">
                         <Truck size={12} className="shrink-0" />
-                        <span>
-                            Estimated delivery in {data.deliveryEstimate}
-                        </span>
+                        <span>Estimated delivery in {data.deliveryEstimate}</span>
                     </div>
                 )}
 

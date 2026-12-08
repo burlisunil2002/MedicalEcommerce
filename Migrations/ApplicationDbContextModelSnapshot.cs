@@ -1450,7 +1450,7 @@ namespace VivekMedicalProducts.Migrations
                     b.Property<DateTime>("CreatedDate")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime?>("DealEndDate")
+                    b.Property<DateTime>("DealEndDate")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("DeliveryDays")

@@ -57,7 +57,8 @@ namespace VivekMedicalProducts.Models
         [Column(TypeName = "decimal(5,2)")]
         public decimal DiscountPercentage { get; set; }
 
-        public DateTime? DealEndDate { get; set; }
+        [Required(ErrorMessage = "Deal end date is required.")]
+        public DateTime DealEndDate { get; set; }
 
         // Delivery Information
         [Range(1, 365, ErrorMessage = "Delivery days must be between 1 and 365.")]

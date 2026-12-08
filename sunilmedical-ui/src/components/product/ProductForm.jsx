@@ -36,7 +36,10 @@ export default function ProductForm({
             gstPercentage: "GST percentage",
             hsnCode: "HSN code",
             variants: "Variants",
-            deliveryDays: "Delivery time"
+            deliveryDays: "Delivery time",
+            isHotDeal: "Hot Deal acceptance",
+            discountPercentage: "Discount percentage",
+            dealEndDate: "Deal end date"
         };
 
         const entries = Object.entries(errorObject || {})
@@ -89,6 +92,9 @@ export default function ProductForm({
             }
         });
     };
+
+    const isHotDealAccepted = (value) =>
+        value === true || String(value).trim().toLowerCase() === "true";
 
     const defaultProduct = {
 
@@ -227,6 +233,16 @@ export default function ProductForm({
 
                 ...p,
                 deliveryDays: p.deliveryDays ?? p.DeliveryDays ?? "",
+                isHotDeal: isHotDealAccepted(p.isHotDeal ?? p.IsHotDeal),
+                discountPercentage: p.discountPercentage ?? p.DiscountPercentage ?? "",
+                dealEndDate: (() => {
+                    const rawDate = p.dealEndDate ?? p.DealEndDate ?? "";
+                    if (!rawDate) return "";
+                    const date = new Date(rawDate);
+                    if (Number.isNaN(date.getTime())) return "";
+                    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+                    return local.toISOString().slice(0, 16);
+                })(),
 
                 // Product Image (Single)
                 imageFile: null,
@@ -297,21 +313,35 @@ export default function ProductForm({
 
             } = e.target;
 
-            setProduct(
-                prev => ({
-
+            if (name === "isHotDeal" && type === "checkbox") {
+                setProduct(prev => ({
                     ...prev,
+                    isHotDeal: checked === true,
+                    // A discount and expiry are valid only after explicit Hot Deal acceptance.
+                    discountPercentage: checked ? prev.discountPercentage : "",
+                    dealEndDate: checked ? prev.dealEndDate : ""
+                }));
 
-                    [name]:
+                setErrors(prev => ({
+                    ...prev,
+                    isHotDeal: "",
+                    discountPercentage: "",
+                    dealEndDate: ""
+                }));
+                return;
+            }
 
-                        type === "checkbox"
+            setProduct(prev => ({
+                ...prev,
+                [name]: type === "checkbox" ? checked : value
+            }));
 
-                            ? checked
-
-                            : value
-
-                })
-            );
+            setErrors(prev => {
+                if (!prev[name]) return prev;
+                const next = { ...prev };
+                delete next[name];
+                return next;
+            });
 
         };
 
@@ -767,6 +797,57 @@ export default function ProductForm({
             e.priceType = "Select Price Type.";
         }
 
+        const hotDealAccepted = isHotDealAccepted(product.isHotDeal);
+        const discountRaw = product.discountPercentage;
+        const hasDiscountInput =
+            discountRaw !== "" &&
+            discountRaw !== null &&
+            discountRaw !== undefined &&
+            String(discountRaw).trim() !== "";
+        const discountValue = hasDiscountInput ? Number(discountRaw) : 0;
+        const hasDealEndDate =
+            product.dealEndDate !== "" &&
+            product.dealEndDate !== null &&
+            product.dealEndDate !== undefined &&
+            String(product.dealEndDate).trim() !== "";
+
+        // A discount OR an expiry date without explicit acceptance must block saving.
+        if (!hotDealAccepted && (hasDiscountInput || hasDealEndDate)) {
+            e.isHotDeal =
+                "Hot Deal acceptance is required. Tick the Enable Hot Deal checkbox, or remove both the discount and deal end date.";
+            if (hasDiscountInput) {
+                e.discountPercentage =
+                    "This discount cannot be saved until Hot Deal is enabled.";
+            }
+            if (hasDealEndDate) {
+                e.dealEndDate =
+                    "This deal end date cannot be saved until Hot Deal is enabled.";
+            }
+        }
+
+        if (hotDealAccepted) {
+            if (
+                !hasDiscountInput ||
+                !Number.isFinite(discountValue) ||
+                discountValue <= 0 ||
+                discountValue > 100
+            ) {
+                e.discountPercentage =
+                    "Enter a discount percentage greater than 0 and not more than 100.";
+            }
+
+            if (!hasDealEndDate) {
+                e.dealEndDate = "Deal end date is required when Hot Deal is enabled.";
+            } else {
+                const dealEnd = new Date(product.dealEndDate);
+                if (Number.isNaN(dealEnd.getTime())) {
+                    e.dealEndDate = "Enter a valid deal end date.";
+                } else if (dealEnd.getTime() <= Date.now()) {
+                    e.dealEndDate = "Deal end date must be in the future.";
+                }
+            }
+        }
+
         const deliveryDays = Number(product.deliveryDays);
         if (product.deliveryDays === "" || !Number.isInteger(deliveryDays) || deliveryDays < 1 || deliveryDays > 365) {
             e.deliveryDays = "Enter delivery time from 1 to 365 days.";
@@ -891,6 +972,9 @@ export default function ProductForm({
             else if (/^pricetype$/i.test(key)) fieldKey = "priceType";
             else if (/^hsncode$/i.test(key)) fieldKey = "hsnCode";
             else if (/^(deliverydays|deliverytimeindays)$/i.test(key)) fieldKey = "deliveryDays";
+            else if (/^ishotdeal$/i.test(key)) fieldKey = "isHotDeal";
+            else if (/^discountpercentage$/i.test(key)) fieldKey = "discountPercentage";
+            else if (/^dealenddate$/i.test(key)) fieldKey = "dealEndDate";
             else if (/^(imagefile|imageurl)$/i.test(key)) fieldKey = "imageFile";
             else if (/^quotation(file|url)$/i.test(key)) fieldKey = "quotationFile";
 
@@ -932,6 +1016,12 @@ export default function ProductForm({
                     add('input[type="file"]:not([name="quotationFile"])');
                 } else if (lower === "quotationfile") {
                     add('[name="quotationFile"]'); add('#quotationFile');
+                } else if (lower === "discountpercentage") {
+                    add('[name="discountPercentage"]'); add('#discountPercentage');
+                } else if (lower === "dealenddate") {
+                    add('[name="dealEndDate"]'); add('#dealEndDate');
+                } else if (lower === "ishotdeal") {
+                    add('[name="isHotDeal"]'); add('#isHotDeal');
                 } else {
                     const variantMatch = lower.match(/^(model|price|stock|images|specifications)_(\d+)$/);
                     if (variantMatch) {
@@ -1059,18 +1149,20 @@ export default function ProductForm({
 
         formData.append(
             "IsHotDeal",
-            product.isHotDeal
+            String(isHotDealAccepted(product.isHotDeal))
         );
 
         formData.append(
             "DiscountPercentage",
-            product.discountPercentage || ""
+            isHotDealAccepted(product.isHotDeal) ? (product.discountPercentage || "") : "0"
         );
 
-        formData.append(
-            "DealEndDate",
-            product.dealEndDate || ""
-        );
+        // DealEndDate is only meaningful when Hot Deal is explicitly enabled.
+        // Omit it when disabled; the API/model must allow a non-deal product
+        // to have no deal expiry, or assign a server-side neutral value.
+        if (isHotDealAccepted(product.isHotDeal) && product.dealEndDate) {
+            formData.append("DealEndDate", product.dealEndDate);
+        }
 
         formData.append(
             "Weight",
@@ -1293,6 +1385,12 @@ export default function ProductForm({
                     inferred.imageFile = message;
                 } else if (lower.includes("variant") && lower.includes("model")) {
                     inferred.model_0 = message;
+                } else if (lower.includes("deal end date") || lower.includes("dealenddate")) {
+                    inferred.dealEndDate = message;
+                } else if (lower.includes("discount")) {
+                    inferred.discountPercentage = message;
+                } else if (lower.includes("hot deal")) {
+                    inferred.isHotDeal = message;
                 } else if (lower.includes("price")) {
                     inferred.price_0 = message;
                 }

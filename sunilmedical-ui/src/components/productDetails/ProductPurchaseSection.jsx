@@ -82,27 +82,28 @@ export default function ProductPurchaseSection({
         );
 
 
-    const discount =
-        Math.max(
-            0,
-            Math.min(
-                100,
-                Number(
-                    product?.discountPercentage ??
-                    0
-                )
-            )
-        );
+    const isHotDealAccepted =
+        (product?.isHotDeal ?? product?.IsHotDeal) === true;
 
+    const discountPercentage = Math.max(
+        0,
+        Math.min(100, Number(product?.discountPercentage ?? product?.DiscountPercentage ?? 0))
+    );
+
+    const dealEndRaw = product?.dealEndDate ?? product?.DealEndDate;
+    const dealEndTime = dealEndRaw ? new Date(dealEndRaw).getTime() : NaN;
+    const hasValidFutureDealEnd =
+        Number.isFinite(dealEndTime) && Date.now() <= dealEndTime;
+
+    // Only a seller-accepted, non-expired Hot Deal can reduce the price.
+    const discount =
+        isHotDealAccepted && discountPercentage > 0 && hasValidFutureDealEnd
+            ? discountPercentage
+            : 0;
 
     const finalPrice =
         discount > 0
-            ? price -
-            (
-                price *
-                discount
-            ) /
-            100
+            ? price - (price * discount) / 100
             : price;
 
 
@@ -710,11 +711,11 @@ export default function ProductPurchaseSection({
                             </div>
 
                             <div className="min-w-0 flex-1">
-                               
+
                                 <p className="mt-1 break-words text-sm font-bold leading-5 text-slate-900 sm:text-base">
                                     Delivery in {deliveryRange}
                                 </p>
-                                
+
                             </div>
                         </section>
                     );

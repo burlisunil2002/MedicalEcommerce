@@ -117,6 +117,82 @@ namespace VivekMedicalProducts.Controllers
             });
         }
 
+        /// <summary>
+        /// Enforces the Hot Deal acceptance rule on the server. A client-side
+        /// checkbox is never trusted as the only validation layer.
+        /// DealEndDate is non-nullable in the current ProductModel/database,
+        /// so a non-deal product receives a neutral UTC timestamp.
+        /// datetime-local values are interpreted as India Standard Time.
+        /// </summary>
+        private string? ValidateAndNormalizeHotDeal(ProductModel product)
+        {
+            var hasDealEndDate = product.DealEndDate != default;
+
+            if (!product.IsHotDeal)
+            {
+                if (product.DiscountPercentage > 0 || hasDealEndDate)
+                {
+                    return "You entered Hot Deal details. Please tick the Hot Deal acceptance checkbox or remove the discount and Deal End Date.";
+                }
+
+                product.DiscountPercentage = 0m;
+                product.DealEndDate = DateTime.UtcNow;
+                return null;
+            }
+
+            if (product.DiscountPercentage <= 0m || product.DiscountPercentage > 100m)
+            {
+                return "For a Hot Deal, enter a discount percentage greater than 0 and not more than 100.";
+            }
+
+            if (!hasDealEndDate)
+            {
+                return "Deal End Date is required when Hot Deal is accepted.";
+            }
+
+            try
+            {
+                // HTML datetime-local fields contain no timezone. Treat an
+                // unspecified value as IST instead of relying on the server's
+                // local timezone (which is commonly UTC in production).
+                if (product.DealEndDate.Kind == DateTimeKind.Utc)
+                {
+                    // Already UTC; keep it unchanged.
+                }
+                else
+                {
+                    var istDateTime = DateTime.SpecifyKind(
+                        product.DealEndDate, DateTimeKind.Unspecified);
+
+                    TimeZoneInfo istTimeZone;
+                    try
+                    {
+                        istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
+                    }
+                    catch (TimeZoneNotFoundException)
+                    {
+                        istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
+                    }
+
+                    product.DealEndDate = TimeZoneInfo.ConvertTimeToUtc(istDateTime, istTimeZone);
+                }
+            }
+            catch (Exception ex) when (ex is TimeZoneNotFoundException ||
+                                       ex is InvalidTimeZoneException ||
+                                       ex is ArgumentException)
+            {
+                _logger.LogError(ex, "Could not convert Hot Deal end date to UTC.");
+                return "The Deal End Date is invalid. Please select a valid date and time.";
+            }
+
+            if (product.DealEndDate <= DateTime.UtcNow)
+            {
+                return "Deal End Date must be in the future.";
+            }
+
+            return null;
+        }
+
         private int GetCacheVersion()
         {
             return _cache.GetOrCreate(CacheVersionKey, entry =>
@@ -265,6 +341,7 @@ namespace VivekMedicalProducts.Controllers
                     priceType = p.PriceType,
                     isHotDeal = p.IsHotDeal,
                     discount = p.DiscountPercentage,
+                    dealEndDate = p.DealEndDate,
 
                     minPrice = p.Variants
                         .Where(v => v.Status == "Active")
@@ -478,6 +555,12 @@ namespace VivekMedicalProducts.Controllers
                     return BadRequest(new { success = false, message = "Please add at least one variant." });
                 }
 
+                var hotDealError = ValidateAndNormalizeHotDeal(product);
+                if (hotDealError != null)
+                {
+                    return BadRequest(new { success = false, message = hotDealError, field = "hotDeal" });
+                }
+
                 #endregion
 
                 #region Duplicate Prevention
@@ -513,12 +596,7 @@ namespace VivekMedicalProducts.Controllers
                         .ToUniversalTime();
                 }
 
-                if (product.DealEndDate.HasValue)
-                {
-                    product.DealEndDate = DateTime
-                        .SpecifyKind(product.DealEndDate.Value, DateTimeKind.Local)
-                        .ToUniversalTime();
-                }
+                // DealEndDate was validated and normalized to UTC above.
 
                 product.CreatedDate = DateTime.UtcNow;
                 product.Status = "Active";
@@ -1045,12 +1123,18 @@ namespace VivekMedicalProducts.Controllers
                     return BadRequest(new { success = false, message = "Please add at least one variant." });
                 }
 
+                var hotDealError = ValidateAndNormalizeHotDeal(model);
+                if (hotDealError != null)
+                {
+                    return BadRequest(new { success = false, message = hotDealError, field = "hotDeal" });
+                }
+
                 #endregion
 
                 #region Dates
 
                 product.ExpiryDate = model.ExpiryDate?.ToUniversalTime();
-                product.DealEndDate = model.DealEndDate?.ToUniversalTime();
+                product.DealEndDate = model.DealEndDate;
 
                 #endregion
 
@@ -1516,6 +1600,7 @@ namespace VivekMedicalProducts.Controllers
 
                         isHotDeal = p.IsHotDeal,
                         discount = p.DiscountPercentage,
+                        dealEndDate = p.DealEndDate,
 
                         defaultVariant = p.Variants
                             .Where(v => v.Status == "Active")
@@ -1602,6 +1687,7 @@ namespace VivekMedicalProducts.Controllers
                             priceType = p.PriceType,
                             isHotDeal = p.IsHotDeal,
                             discountPercentage = p.DiscountPercentage,
+                            dealEndDate = p.DealEndDate,
                             gstPercentage = p.GSTPercentage,
 
                             variants = p.Variants

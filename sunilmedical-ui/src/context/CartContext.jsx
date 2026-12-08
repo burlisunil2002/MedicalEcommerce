@@ -12,6 +12,100 @@ import API from "../services/api";
 
 const CartContext = createContext(null);
 
+/**
+ * Resolve the actual payable unit price for optimistic cart calculations.
+ *
+ * Priority:
+ * 1. Explicit final/discounted price returned by the API.
+ * 2. Base unit price less a per-unit discount amount.
+ * 3. Base unit price less the product discount percentage.
+ *
+ * DiscountAmount is treated as a per-unit amount. The backend cart response
+ * remains authoritative for persisted totals and coupon/shipping calculations.
+ */
+const getDiscountedUnitPrice = (item) => {
+    const product = item?.product ?? {};
+    const variant = item?.variant ?? item?.productVariant ?? {};
+
+    const basePrice = (() => {
+        const candidates = [
+            item?.originalUnitPrice, item?.originalPrice, item?.unitPrice, item?.price,
+            product?.originalUnitPrice, product?.originalPrice, product?.price,
+            variant?.originalUnitPrice, variant?.originalPrice, variant?.price
+        ];
+        for (const value of candidates) {
+            if (value !== null && value !== undefined && value !== "") {
+                const number = Number(value);
+                if (Number.isFinite(number) && number >= 0) return number;
+            }
+        }
+        return 0;
+    })();
+
+    // Require the explicit seller acceptance flag. A precomputed finalPrice
+    // from an API is not trusted to activate a deal by itself.
+    const isHotDealAccepted =
+        (item?.isHotDeal ?? item?.IsHotDeal ??
+            product?.isHotDeal ?? product?.IsHotDeal) === true;
+
+    if (!isHotDealAccepted) return basePrice;
+
+    const endRaw =
+        item?.dealEndDate ?? item?.DealEndDate ??
+        product?.dealEndDate ?? product?.DealEndDate;
+    const endTime = endRaw ? new Date(endRaw).getTime() : NaN;
+    if (!Number.isFinite(endTime) || Date.now() > endTime) return basePrice;
+
+    const firstValid = (...values) => {
+        for (const value of values) {
+            if (value !== null && value !== undefined && value !== "") {
+                const number = Number(value);
+                if (Number.isFinite(number) && number >= 0) return number;
+            }
+        }
+        return null;
+    };
+
+    const explicitFinalPrice = firstValid(
+        item?.finalUnitPrice, item?.finalPrice, item?.discountedPrice,
+        item?.sellingPrice, item?.priceAfterDiscount,
+        product?.finalUnitPrice, product?.finalPrice, product?.discountedPrice,
+        product?.sellingPrice, variant?.finalUnitPrice, variant?.finalPrice,
+        variant?.discountedPrice, variant?.sellingPrice
+    );
+
+    if (explicitFinalPrice !== null) {
+        return Math.round((explicitFinalPrice + Number.EPSILON) * 100) / 100;
+    }
+
+    const discountAmount = firstValid(
+        item?.discountAmount, item?.productDiscountAmount,
+        product?.discountAmount, product?.productDiscountAmount,
+        variant?.discountAmount
+    );
+
+    const discountPercentage = firstValid(
+        item?.discountPercentage, item?.productDiscountPercentage,
+        product?.discountPercentage, product?.productDiscountPercentage,
+        variant?.discountPercentage
+    );
+
+    let discountPerUnit = 0;
+    if (discountAmount !== null && discountAmount > 0) {
+        discountPerUnit = discountAmount;
+    } else if (discountPercentage !== null && discountPercentage > 0) {
+        discountPerUnit = basePrice * Math.min(discountPercentage, 100) / 100;
+    }
+
+    const finalPrice = Math.max(0, basePrice - Math.min(basePrice, discountPerUnit));
+    return Math.round((finalPrice + Number.EPSILON) * 100) / 100;
+};
+
+const calculateCartLineTotal = (item, quantity) => {
+    const unitPrice = getDiscountedUnitPrice(item);
+    return Math.round((unitPrice * quantity + Number.EPSILON) * 100) / 100;
+};
+
 export const useCart = () => useContext(CartContext);
 
 export const CartProvider = ({ children }) => {
@@ -214,22 +308,13 @@ export const CartProvider = ({ children }) => {
                     const nextQty =
                         currentQty + qty;
 
-                    const unitPrice = Number(
-                        item?.finalPrice ??
-                        item?.sellingPrice ??
-                        item?.unitPrice ??
-                        item?.price ??
-                        item?.product?.finalPrice ??
-                        item?.product?.sellingPrice ??
-                        item?.product?.price ??
-                        0
-                    );
+                    const unitPrice = getDiscountedUnitPrice(item);
 
                     return {
                         ...item,
                         quantity: nextQty,
-                        lineTotal:
-                            unitPrice * nextQty,
+                        finalUnitPrice: unitPrice,
+                        lineTotal: calculateCartLineTotal(item, nextQty),
                     };
                 });
 
@@ -335,22 +420,13 @@ export const CartProvider = ({ children }) => {
                                     currentQty - qty
                                 );
 
-                            const unitPrice = Number(
-                                item?.finalPrice ??
-                                item?.sellingPrice ??
-                                item?.unitPrice ??
-                                item?.price ??
-                                item?.product?.finalPrice ??
-                                item?.product?.sellingPrice ??
-                                item?.product?.price ??
-                                0
-                            );
+                            const unitPrice = getDiscountedUnitPrice(item);
 
                             return {
                                 ...item,
                                 quantity: nextQty,
-                                lineTotal:
-                                    unitPrice * nextQty,
+                                finalUnitPrice: unitPrice,
+                                lineTotal: calculateCartLineTotal(item, nextQty),
                             };
                         }).filter(
                             (item) =>
@@ -443,22 +519,13 @@ export const CartProvider = ({ children }) => {
                         return item;
                     }
 
-                    const unitPrice = Number(
-                        item?.finalPrice ??
-                        item?.sellingPrice ??
-                        item?.unitPrice ??
-                        item?.price ??
-                        item?.product?.finalPrice ??
-                        item?.product?.sellingPrice ??
-                        item?.product?.price ??
-                        0
-                    );
+                    const unitPrice = getDiscountedUnitPrice(item);
 
                     return {
                         ...item,
                         quantity: qty,
-                        lineTotal:
-                            unitPrice * qty,
+                        finalUnitPrice: unitPrice,
+                        lineTotal: calculateCartLineTotal(item, qty),
                     };
                 });
             });
