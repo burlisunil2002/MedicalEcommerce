@@ -554,29 +554,63 @@ export default function SellerRegister() {
                                         required
                                     >
 
-                                        <option value="">
-                                            Select Product Type
-                                        </option>
+                                        <option value="">Select Product Category</option>
 
-                                        <option>
-                                            Disposables & Consumables
-                                        </option>
+                                        <option value="Disposables & Consumables">Disposables & Consumables</option>
 
-                                        <option>
-                                            Medical Equipment
-                                        </option>
+                                        <option value="Medical Equipment & Devices">Medical Equipment & Devices</option>
 
-                                        <option>
-                                            Surgical Instruments
-                                        </option>
+                                        <option value="Surgical Instruments & Supplies">Surgical Instruments & Supplies</option>
 
-                                        <option>
-                                            Laboratory Products & Diagnostics
-                                        </option>
+                                        <option value="Laboratory Products & Diagnostics">Laboratory Products & Diagnostics</option>
 
-                                        <option>
-                                            Medical Furniture
-                                        </option>
+                                        <option value="Medical Furniture & Hospital Beds">Medical Furniture & Hospital Beds</option>
+
+                                        <option value="Hospital Supplies & Accessories">Hospital Supplies & Accessories</option>
+
+                                        <option value="Patient Care & Monitoring">Patient Care & Monitoring</option>
+
+                                        <option value="Critical Care & ICU Equipment">Critical Care & ICU Equipment</option>
+
+                                        <option value="Operation Theatre Equipment & Supplies">Operation Theatre Equipment & Supplies</option>
+
+                                        <option value="Dental Products & Equipment">Dental Products & Equipment</option>
+
+                                        <option value="Orthopaedic & Rehabilitation Products">Orthopaedic & Rehabilitation Products</option>
+
+                                        <option value="Physiotherapy & Rehabilitation Equipment">Physiotherapy & Rehabilitation Equipment</option>
+
+                                        <option value="Medical Imaging & Radiology Equipment">Medical Imaging & Radiology Equipment</option>
+
+                                        <option value="Cardiology & Cardiac Care Equipment">Cardiology & Cardiac Care Equipment</option>
+
+                                        <option value="Ophthalmology & Eye Care Products">Ophthalmology & Eye Care Products</option>
+
+                                        <option value="ENT Products & Equipment">ENT Products & Equipment</option>
+
+                                        <option value="Gynaecology & Obstetrics Products">Gynaecology & Obstetrics Products</option>
+
+                                        <option value="Emergency & Ambulance Equipment">Emergency & Ambulance Equipment</option>
+
+                                        <option value="Pharmaceuticals & Healthcare Products">Pharmaceuticals & Healthcare Products</option>
+
+                                        <option value="Infection Control & Sterilization">Infection Control & Sterilization</option>
+
+                                        <option value="Medical Textiles & Hospital Linen">Medical Textiles & Hospital Linen</option>
+
+                                        <option value="Medical Implants & Prosthetics">Medical Implants & Prosthetics</option>
+
+                                        <option value="Assistive Devices & Disability Aids">Assistive Devices & Disability Aids</option>
+
+                                        <option value="Home Healthcare & Personal Care">Home Healthcare & Personal Care</option>
+
+                                        <option value="Healthcare Safety & Personal Protective Equipment">Healthcare Safety & Personal Protective Equipment</option>
+
+                                        <option value="Medical Gas Pipeline Systems">Medical Gas Pipeline Systems</option>
+
+                                        <option value="Hospital IT & Healthcare Software">Hospital IT & Healthcare Software</option>
+
+                                        <option value="Veterinary Medical Products & Equipment">Veterinary Medical Products & Equipment</option>
 
                                     </select>
 

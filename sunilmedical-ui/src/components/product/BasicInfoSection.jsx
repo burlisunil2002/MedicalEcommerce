@@ -196,312 +196,77 @@ export default function BasicInfoSection({
                 pr-11
             `}
                         >
-                            <option value="" disabled>
-                                Select a medical product category
-                            </option>
 
-                            {/* Medical Consumables */}
-                            <optgroup label="Medical Consumables">
-                                <option value="Medical Consumables">
-                                    Medical Consumables
-                                </option>
-                                <option value="Syringes & Needles">
-                                    Syringes & Needles
-                                </option>
-                                <option value="IV & Infusion Products">
-                                    IV & Infusion Products
-                                </option>
-                                <option value="Blood Collection Products">
-                                    Blood Collection Products
-                                </option>
-                                <option value="Specimen Collection">
-                                    Specimen Collection
-                                </option>
-                                <option value="Catheters & Tubes">
-                                    Catheters & Tubes
-                                </option>
-                                <option value="Gauze & Dressings">
-                                    Gauze & Dressings
-                                </option>
-                                <option value="Bandages & Wound Care">
-                                    Bandages & Wound Care
-                                </option>
-                                <option value="Medical Tapes">
-                                    Medical Tapes
-                                </option>
-                                <option value="Surgical Gloves">
-                                    Surgical Gloves
-                                </option>
-                                <option value="Examination Gloves">
-                                    Examination Gloves
-                                </option>
-                                <option value="Masks & Respiratory Disposables">
-                                    Masks & Respiratory Disposables
-                                </option>
-                                <option value="Protective Apparel">
-                                    Protective Apparel
-                                </option>
-                            </optgroup>
+                                <option value="">Select Main Category</option>
 
-                            {/* Surgical */}
-                            <optgroup label="Surgical & Operation Theatre">
-                                <option value="Surgical Instruments">
-                                    Surgical Instruments
-                                </option>
-                                <option value="Surgical Disposables">
-                                    Surgical Disposables
-                                </option>
-                                <option value="Operation Theatre Supplies">
-                                    Operation Theatre Supplies
-                                </option>
-                                <option value="Sutures & Staplers">
-                                    Sutures & Staplers
-                                </option>
-                                <option value="Electrosurgical Products">
-                                    Electrosurgical Products
-                                </option>
-                                <option value="Sterilization Products">
-                                    Sterilization Products
-                                </option>
-                            </optgroup>
+                                <option value="Medical Consumables & Disposables">Medical Consumables & Disposables</option>
 
-                            {/* Diagnostic */}
-                            <optgroup label="Diagnostic & Monitoring">
-                                <option value="Patient Monitoring">
-                                    Patient Monitoring
-                                </option>
-                                <option value="Vital Signs Monitoring">
-                                    Vital Signs Monitoring
-                                </option>
-                                <option value="Blood Pressure Monitors">
-                                    Blood Pressure Monitors
-                                </option>
-                                <option value="Pulse Oximeters">
-                                    Pulse Oximeters
-                                </option>
-                                <option value="ECG & Cardiac Monitoring">
-                                    ECG & Cardiac Monitoring
-                                </option>
-                                <option value="Diagnostic Instruments">
-                                    Diagnostic Instruments
-                                </option>
-                                <option value="Thermometers">
-                                    Thermometers
-                                </option>
-                                <option value="Stethoscopes">
-                                    Stethoscopes
-                                </option>
-                            </optgroup>
+                                <option value="Medical Equipment & Devices">Medical Equipment & Devices</option>
 
-                            {/* Laboratory */}
-                            <optgroup label="Laboratory & Pathology">
-                                <option value="Laboratory Equipment">
-                                    Laboratory Equipment
-                                </option>
-                                <option value="Laboratory Consumables">
-                                    Laboratory Consumables
-                                </option>
-                                <option value="Laboratory Glassware">
-                                    Laboratory Glassware
-                                </option>
-                                <option value="Blood Collection Tubes">
-                                    Blood Collection Tubes
-                                </option>
-                                <option value="Centrifuges">
-                                    Centrifuges
-                                </option>
-                                <option value="Microscopes">
-                                    Microscopes
-                                </option>
-                                <option value="Diagnostic Kits">
-                                    Diagnostic Kits
-                                </option>
-                                <option value="Laboratory Safety Products">
-                                    Laboratory Safety Products
-                                </option>
-                            </optgroup>
+                                <option value="Surgical Instruments & Supplies">Surgical Instruments & Supplies</option>
 
-                            {/* Imaging */}
-                            <optgroup label="Medical Imaging">
-                                <option value="X-Ray Equipment">
-                                    X-Ray Equipment
-                                </option>
-                                <option value="Ultrasound Equipment">
-                                    Ultrasound Equipment
-                                </option>
-                                <option value="MRI Equipment">
-                                    MRI Equipment
-                                </option>
-                                <option value="CT Scan Equipment">
-                                    CT Scan Equipment
-                                </option>
-                                <option value="Imaging Accessories">
-                                    Imaging Accessories
-                                </option>
-                                <option value="Radiology Consumables">
-                                    Radiology Consumables
-                                </option>
-                            </optgroup>
+                                <option value="Operation Theatre Equipment & Supplies">Operation Theatre Equipment & Supplies</option>
 
-                            {/* ICU */}
-                            <optgroup label="ICU & Critical Care">
-                                <option value="ICU Equipment">
-                                    ICU Equipment
-                                </option>
-                                <option value="Ventilators">
-                                    Ventilators
-                                </option>
-                                <option value="Infusion Pumps">
-                                    Infusion Pumps
-                                </option>
-                                <option value="Syringe Pumps">
-                                    Syringe Pumps
-                                </option>
-                                <option value="Patient Care Equipment">
-                                    Patient Care Equipment
-                                </option>
-                                <option value="Critical Care Consumables">
-                                    Critical Care Consumables
-                                </option>
-                            </optgroup>
+                                <option value="Diagnostic & Monitoring Equipment">Diagnostic & Monitoring Equipment</option>
 
-                            {/* Respiratory */}
-                            <optgroup label="Respiratory Care">
-                                <option value="Oxygen Therapy">
-                                    Oxygen Therapy
-                                </option>
-                                <option value="Nebulizers">
-                                    Nebulizers
-                                </option>
-                                <option value="CPAP & BiPAP">
-                                    CPAP & BiPAP
-                                </option>
-                                <option value="Respiratory Consumables">
-                                    Respiratory Consumables
-                                </option>
-                                <option value="Oxygen Accessories">
-                                    Oxygen Accessories
-                                </option>
-                            </optgroup>
+                                <option value="Laboratory & Pathology Products">Laboratory & Pathology Products</option>
 
-                            {/* Orthopedic */}
-                            <optgroup label="Orthopedic & Rehabilitation">
-                                <option value="Orthopedic Products">
-                                    Orthopedic Products
-                                </option>
-                                <option value="Orthopedic Supports">
-                                    Orthopedic Supports
-                                </option>
-                                <option value="Braces & Supports">
-                                    Braces & Supports
-                                </option>
-                                <option value="Mobility Aids">
-                                    Mobility Aids
-                                </option>
-                                <option value="Rehabilitation Equipment">
-                                    Rehabilitation Equipment
-                                </option>
-                                <option value="Physiotherapy Equipment">
-                                    Physiotherapy Equipment
-                                </option>
-                            </optgroup>
+                                <option value="Medical Imaging & Radiology Equipment">Medical Imaging & Radiology Equipment</option>
 
-                            {/* Hospital Equipment */}
-                            <optgroup label="Hospital Equipment">
-                                <option value="Hospital Beds">
-                                    Hospital Beds
-                                </option>
-                                <option value="Patient Trolleys">
-                                    Patient Trolleys
-                                </option>
-                                <option value="Wheelchairs">
-                                    Wheelchairs
-                                </option>
-                                <option value="Examination Tables">
-                                    Examination Tables
-                                </option>
-                                <option value="Hospital Furniture">
-                                    Hospital Furniture
-                                </option>
-                                <option value="Medical Carts & Cabinets">
-                                    Medical Carts & Cabinets
-                                </option>
-                            </optgroup>
+                                <option value="ICU & Critical Care Equipment">ICU & Critical Care Equipment</option>
 
-                            {/* Emergency */}
-                            <optgroup label="Emergency & First Aid">
-                                <option value="Emergency Equipment">
-                                    Emergency Equipment
-                                </option>
-                                <option value="First Aid Products">
-                                    First Aid Products
-                                </option>
-                                <option value="CPR Equipment">
-                                    CPR Equipment
-                                </option>
-                                <option value="Emergency Kits">
-                                    Emergency Kits
-                                </option>
-                            </optgroup>
+                                <option value="Respiratory Care & Oxygen Therapy">Respiratory Care & Oxygen Therapy</option>
 
-                            {/* Dental */}
-                            <optgroup label="Dental">
-                                <option value="Dental Equipment">
-                                    Dental Equipment
-                                </option>
-                                <option value="Dental Instruments">
-                                    Dental Instruments
-                                </option>
-                                <option value="Dental Consumables">
-                                    Dental Consumables
-                                </option>
-                                <option value="Dental Disposables">
-                                    Dental Disposables
-                                </option>
-                            </optgroup>
+                                <option value="Hospital Equipment & Furniture">Hospital Equipment & Furniture</option>
 
-                            {/* Infection Control */}
-                            <optgroup label="Infection Control & Hygiene">
-                                <option value="Disinfectants & Sanitization">
-                                    Disinfectants & Sanitization
-                                </option>
-                                <option value="Infection Control Products">
-                                    Infection Control Products
-                                </option>
-                                <option value="PPE">
-                                    PPE
-                                </option>
-                                <option value="Medical Hygiene Products">
-                                    Medical Hygiene Products
-                                </option>
-                            </optgroup>
+                                <option value="Patient Care & Monitoring">Patient Care & Monitoring</option>
 
-                            {/* Home Healthcare */}
-                            <optgroup label="Home Healthcare">
-                                <option value="Home Healthcare Equipment">
-                                    Home Healthcare Equipment
-                                </option>
-                                <option value="Home Monitoring">
-                                    Home Monitoring
-                                </option>
-                                <option value="Personal Care Medical Devices">
-                                    Personal Care Medical Devices
-                                </option>
-                            </optgroup>
+                                <option value="Emergency & First Aid Equipment">Emergency & First Aid Equipment</option>
 
-                            {/* Other */}
-                            <optgroup label="Other">
-                                <option value="Medical Accessories">
-                                    Medical Accessories
-                                </option>
-                                <option value="Medical Equipment Accessories">
-                                    Medical Equipment Accessories
-                                </option>
-                                <option value="Other Medical Products">
-                                    Other Medical Products
-                                </option>
-                            </optgroup>
-                        </select>
+                                <option value="Dental Products & Equipment">Dental Products & Equipment</option>
+
+                                <option value="Orthopaedic & Rehabilitation Products">Orthopaedic & Rehabilitation Products</option>
+
+                                <option value="Physiotherapy & Rehabilitation Equipment">Physiotherapy & Rehabilitation Equipment</option>
+
+                                <option value="Medical Implants & Prosthetics">Medical Implants & Prosthetics</option>
+
+                                <option value="Cardiology & Cardiac Care Products">Cardiology & Cardiac Care Products</option>
+
+                                <option value="Ophthalmology & Eye Care Products">Ophthalmology & Eye Care Products</option>
+
+                                <option value="ENT & Audiology Products">ENT & Audiology Products</option>
+
+                                <option value="Gynaecology & Obstetrics Products">Gynaecology & Obstetrics Products</option>
+
+                                <option value="Urology & Nephrology Products">Urology & Nephrology Products</option>
+
+                                <option value="Oncology & Cancer Care Products">Oncology & Cancer Care Products</option>
+
+                                <option value="Assistive Devices & Disability Aids">Assistive Devices & Disability Aids</option>
+
+                                <option value="Infection Control & Sterilization Products">Infection Control & Sterilization Products</option>
+
+                                <option value="Healthcare Safety & PPE">Healthcare Safety & PPE</option>
+
+                                <option value="Medical Textiles & Hospital Linen">Medical Textiles & Hospital Linen</option>
+
+                                <option value="Pharmaceuticals & Healthcare Products">Pharmaceuticals & Healthcare Products</option>
+
+                                <option value="Medical Chemicals & Reagents">Medical Chemicals & Reagents</option>
+
+                                <option value="Home Healthcare & Elderly Care Products">Home Healthcare & Elderly Care Products</option>
+
+                                <option value="Veterinary Medical Products & Equipment">Veterinary Medical Products & Equipment</option>
+
+                                <option value="Medical Gas Pipeline Systems">Medical Gas Pipeline Systems</option>
+
+                                <option value="Healthcare IT & Medical Software">Healthcare IT & Medical Software</option>
+
+                                <option value="Medical Accessories & Spare Parts">Medical Accessories & Spare Parts</option>
+
+                            </select>
+
 
                         {/* Dropdown Arrow */}
                         <div
