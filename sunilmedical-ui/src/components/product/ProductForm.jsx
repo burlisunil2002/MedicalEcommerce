@@ -5,7 +5,7 @@ import {
     useNavigate
 } from "react-router-dom";
 
-import API from "../../services/api";
+import API, { getApiErrorMessage } from "../../services/api";
 
 import BasicInfoSection from "./BasicInfoSection";
 import ProductImageSection from "./ProductImageSection";
@@ -224,7 +224,8 @@ export default function ProductForm({
             setPageLoading(true);
 
             const res = await API.get(
-                `/api/products/edit/${productId}`
+                `/api/products/edit/${productId}`,
+                { skipGlobalErrorToast: true }
             );
 
             const p = res.data.product;
@@ -278,7 +279,7 @@ export default function ProductForm({
 
             console.error(err);
 
-            toast.error(err.response?.data?.message || "Unable to load product.");
+            toast.error(getApiErrorMessage(err));
 
         }
         finally {
@@ -1322,9 +1323,9 @@ export default function ProductForm({
             const isAdd = mode === "add";
 
             if (isAdd) {
-                await API.post("/api/products", formData);
+                await API.post("/api/products", formData, { skipGlobalErrorToast: true });
             } else {
-                await API.put(`/api/products/${productId}`, formData);
+                await API.put(`/api/products/${productId}`, formData, { skipGlobalErrorToast: true });
             }
 
             toast.success(
@@ -1360,7 +1361,7 @@ export default function ProductForm({
                         ? "Your session may have expired. Please sign in again."
                         : err.response?.status === 403
                             ? "You are not allowed to perform this action. Check your subscription or permissions."
-                            : "Unable to save the product. Please try again.");
+                            : getApiErrorMessage(err));
 
             if (Object.keys(normalizedErrors).length > 0) {
                 setErrors(normalizedErrors);

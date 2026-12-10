@@ -1,14 +1,14 @@
-﻿
-import { useMemo } from "react";
+﻿import { useMemo } from "react";
 import { Heart, Truck } from "lucide-react";
 import { useWishlist } from "../context/WishlistContext";
 import AddToCartButton from "../components/AddToCartButton";
 import { useNavigate } from "react-router-dom";
+import { getHotDealPricing } from "../utils/hotDeal";
 
 export default function ProductCard({ p, setMessage }) {
     const navigate = useNavigate();
     const { toggleWishlist, isWishlisted } = useWishlist();
-    const defaultVariant = p?.defaultVariant;
+    const defaultVariant = p?.defaultVariant ?? p?.DefaultVariant;
 
     const data = useMemo(() => {
         const id = p?.id ?? p?.Id;
@@ -37,72 +37,14 @@ export default function ProductCard({ p, setMessage }) {
             0
         ));
 
-        const discount = Math.max(
-            0,
-            Math.min(100, Number(
-                p?.discountPercentage ??
-                p?.DiscountPercentage ??
-                p?.discount ??
-                0
-            ))
+        // Shared eligibility rule: accepted, valid percentage, and unexpired.
+        const dealPricing = getHotDealPricing(
+            { ...p, defaultVariant },
+            price
         );
-
-        // Support common API deal date property names.
-        const dealStartRaw =
-            p?.dealStartDate ??
-            p?.DealStartDate ??
-            p?.offerStartDate ??
-            p?.OfferStartDate ??
-            p?.discountStartDate ??
-            p?.DiscountStartDate;
-
-        const dealEndRaw =
-            p?.dealEndDate ??
-            p?.DealEndDate ??
-            p?.offerEndDate ??
-            p?.OfferEndDate ??
-            p?.discountEndDate ??
-            p?.DiscountEndDate;
-
-        const now = Date.now();
-        const startTime = dealStartRaw
-            ? new Date(dealStartRaw).getTime()
-            : null;
-        const endTime = dealEndRaw
-            ? new Date(dealEndRaw).getTime()
-            : null;
-
-        const validStart =
-            startTime === null ||
-            (Number.isFinite(startTime) && now >= startTime);
-
-        const validEnd =
-            endTime === null ||
-            (Number.isFinite(endTime) && now <= endTime);
-
-        // A discount is valid only when the seller explicitly accepted
-        // the Hot Deal checkbox. Never infer acceptance from a percentage
-        // or date being present.
-        const isHotDealAccepted =
-            (p?.isHotDeal ?? p?.IsHotDeal) === true;
-
-        // A Hot Deal must have a valid end date and must not be expired.
-        // The start date is optional; if supplied, it must also be valid.
-        const hasValidEndDate =
-            endTime !== null &&
-            Number.isFinite(endTime) &&
-            now <= endTime;
-
-        const isDealActive =
-            isHotDealAccepted &&
-            discount > 0 &&
-            hasValidEndDate &&
-            validStart &&
-            validEnd;
-
-        const finalPrice = isDealActive
-            ? Math.round((price - (price * discount) / 100 + Number.EPSILON) * 100) / 100
-            : price;
+        const discount = dealPricing.discount;
+        const finalPrice = dealPricing.finalPrice;
+        const isDealActive = dealPricing.isActive;
 
         const priceType = String(
             p?.priceType ?? p?.PriceType ?? ""
@@ -138,8 +80,11 @@ export default function ProductCard({ p, setMessage }) {
 
     const variantId = Number(
         defaultVariant?.productVariantId ??
+        defaultVariant?.ProductVariantId ??
         defaultVariant?.id ??
+        defaultVariant?.Id ??
         p?.variantId ??
+        p?.VariantId ??
         0
     );
 
@@ -154,8 +99,11 @@ export default function ProductCard({ p, setMessage }) {
             id: data.id,
             variantId:
                 defaultVariant?.productVariantId ??
+                defaultVariant?.ProductVariantId ??
                 defaultVariant?.id ??
-                p?.variantId,
+                defaultVariant?.Id ??
+                p?.variantId ??
+                p?.VariantId,
             selectedVariant: defaultVariant,
         });
     };
@@ -191,10 +139,7 @@ export default function ProductCard({ p, setMessage }) {
                     aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
                     className="absolute right-2 top-2 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-500 shadow-sm backdrop-blur transition hover:border-rose-200 hover:text-rose-500 active:scale-95"
                 >
-                    <Heart
-                        size={15}
-                        fill={wishlisted ? "currentColor" : "none"}
-                    />
+                    <Heart size={15} fill={wishlisted ? "currentColor" : "none"} />
                 </button>
 
                 <img
@@ -275,10 +220,10 @@ export default function ProductCard({ p, setMessage }) {
                     ) : variantId > 0 ? (
                         <AddToCartButton
                             productId={Number(data.id)}
-                            variantId={defaultVariant?.productVariantId ?? defaultVariant?.id}
-                            minQty={Number(defaultVariant?.minQuantity ?? 1)}
-                            stepQty={Number(defaultVariant?.stepQuantity ?? 1)}
-                            maxQty={Number(defaultVariant?.maxQuantity ?? 0) || null}
+                            variantId={defaultVariant?.productVariantId ?? defaultVariant?.ProductVariantId ?? defaultVariant?.id ?? defaultVariant?.Id}
+                            minQty={Number(defaultVariant?.minQuantity ?? defaultVariant?.MinQuantity ?? 1)}
+                            stepQty={Number(defaultVariant?.stepQuantity ?? defaultVariant?.StepQuantity ?? 1)}
+                            maxQty={Number(defaultVariant?.maxQuantity ?? defaultVariant?.MaxQuantity ?? 0) || null}
                             setMessage={setMessage}
                         />
                     ) : (

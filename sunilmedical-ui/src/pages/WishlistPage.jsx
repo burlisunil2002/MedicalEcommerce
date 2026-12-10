@@ -1,5 +1,6 @@
 ﻿import { useWishlist } from "../context/WishlistContext";
 import ProductCard from "../components/ProductCard";
+import { normalizeHotDealItem } from "../utils/hotDeal";
 import {
     Heart,
     ShoppingBag,
@@ -404,18 +405,20 @@ export default function WishlistPage() {
                     "
                     >
 
-                        {wishlist.map((item) => (
+                        {wishlist.map((item) => {
+                            const productForCard = normalizeHotDealItem(item);
 
-                            <div
-                                key={`${item.id}-${item.variantId ?? "default"}`}
-                                className="min-w-0"
-                            >
-                                <ProductCard
-                                    p={item}
-                                />
-                            </div>
-
-                        ))}
+                            return (
+                                <div
+                                    key={`${item.id}-${item.variantId ?? "default"}`}
+                                    className="min-w-0"
+                                >
+                                    <ProductCard
+                                        p={productForCard}
+                                    />
+                                </div>
+                            );
+                        })}
 
                     </div>
 

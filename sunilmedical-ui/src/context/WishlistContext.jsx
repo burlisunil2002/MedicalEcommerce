@@ -1,173 +1,136 @@
-﻿import { createContext, useContext, useState, useEffect } from "react";
+﻿import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import API from "../services/api";
+import { normalizeHotDealItem } from "../utils/hotDeal";
 
-const WishlistContext = createContext();
+const WishlistContext = createContext(null);
 export const useWishlist = () => useContext(WishlistContext);
 
-export const WishlistProvider = ({ children }) => {
+const getList = (data) => {
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data?.items)) return data.items;
+    if (Array.isArray(data?.data)) return data.data;
+    return [];
+};
 
+export const WishlistProvider = ({ children }) => {
     const [wishlist, setWishlist] = useState([]);
     const [wishlistCount, setWishlistCount] = useState(0);
+    const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        loadWishlist();
-    }, []);
-
-    const loadWishlist = async () => {
+    const loadWishlist = useCallback(async () => {
         try {
-            const res = await API.get("/api/wishlist");
+            const response = await API.get("/api/wishlist");
+            const normalized = getList(response.data).map((item) => {
+                const product = normalizeHotDealItem(item);
+                const variant = item.defaultVariant ?? item.DefaultVariant ?? null;
+                return normalizeHotDealItem({
+                    ...product,
+                    id: Number(item.id ?? item.Id ?? item.productId ?? item.ProductId),
+                    variantId: Number(item.variantId ?? item.VariantId ?? 0),
+                    priceType: String(item.priceType ?? item.PriceType ?? "normal").toLowerCase(),
+                    price: item.price ?? item.Price ?? variant?.price ?? product.price ?? 0,
+                    originalPrice: item.originalPrice ?? item.OriginalPrice ??
+                        item.price ?? item.Price ?? variant?.price ?? product.originalPrice ?? 0,
+                    variants: item.variants ?? item.Variants ?? [],
+                    defaultVariant: variant
+                });
+            });
 
-            console.log("===== GET WISHLIST =====");
-            console.log(res.data);
-
-            const list =
-                Array.isArray(res.data)
-                    ? res.data
-                    : Array.isArray(res.data.items)
-                        ? res.data.items
-                        : Array.isArray(res.data.data)
-                            ? res.data.data
-                            : [];
-
-            const normalized = list.map(p => ({
-                ...p,
-
-                id: Number(p.id ?? p.Id),
-
-                variantId: Number(
-                    p.variantId ??
-                    p.VariantId ??
-                    0
-                ),
-
-                discount: Number(
-                    p.discount ??
-                    p.DiscountPercentage ??
-                    0
-                ),
-
-                isHotDeal:
-                    p.isHotDeal ??
-                    p.IsHotDeal ??
-                    false,
-
-                priceType:
-                    (
-                        p.priceType ??
-                        p.PriceType ??
-                        "normal"
-                    ).toLowerCase(),
-
-                variants: p.variants ?? [],
-
-                defaultVariant:
-                    p.defaultVariant ??
-                    null
-            }));
-
-            console.log("Normalized Wishlist");
-            console.log(normalized);
-
-            const distinct = normalized.filter(
-                (item, index, self) =>
-                    index === self.findIndex(x =>
-                        Number(x.id) === Number(item.id) &&
-                        Number(x.variantId) === Number(item.variantId)
-                    )
+            const distinct = normalized.filter((item, index, all) =>
+                index === all.findIndex(other =>
+                    Number(other.id) === Number(item.id) &&
+                    Number(other.variantId) === Number(item.variantId)
+                )
             );
 
             setWishlist(distinct);
-            const countRes = await API.get("/api/wishlist/count");
-            setWishlistCount(countRes.data);
 
-        } catch (err) {
-            console.error("Wishlist load failed", err);
+            try {
+                const countResponse = await API.get("/api/wishlist/count");
+                const rawCount = countResponse.data?.count ?? countResponse.data?.Count ?? countResponse.data;
+                const parsedCount = Number(rawCount);
+                setWishlistCount(Number.isFinite(parsedCount) ? parsedCount : distinct.length);
+            } catch {
+                setWishlistCount(distinct.length);
+            }
+
+            return distinct;
+        } catch (error) {
+            console.error("Wishlist load failed:", error);
+            return null;
+        } finally {
+            setLoading(false);
         }
-    };
+    }, []);
 
-    // 🔥 FAST TOGGLE
-    const toggleWishlist = async (product) => {
+    useEffect(() => {
+        loadWishlist();
+    }, [loadWishlist]);
 
-        const productId =
-            Number(product.id ?? product.Id);
-
-        const variantId =
-            Number(
-                product.variantId ??
-                product.selectedVariant?.id ??
-                product.selectedVariant?.productVariantId ??
-                0
-            );
-
-        const existingIndex = wishlist.findIndex(
-            x =>
-                Number(x.id) === Number(productId) &&
-                Number(x.variantId) === Number(variantId)
+    const toggleWishlist = useCallback(async (product) => {
+        const productId = Number(product?.id ?? product?.Id ?? product?.productId ?? product?.ProductId);
+        const variantId = Number(
+            product?.variantId ??
+            product?.VariantId ??
+            product?.selectedVariant?.id ??
+            product?.selectedVariant?.productVariantId ??
+            0
         );
 
-        let updated;
+        if (!Number.isInteger(productId) || productId <= 0) return false;
 
-        if (existingIndex >= 0) {
-            updated = wishlist.filter(x =>
-                !(x.id === productId && x.variantId === variantId)
-            );
-        } else {
-            updated = [
-                ...wishlist,
-                {
+        const previousWishlist = wishlist;
+        const exists = previousWishlist.some(item =>
+            Number(item.id) === productId && Number(item.variantId) === variantId
+        );
+
+        const nextWishlist = exists
+            ? previousWishlist.filter(item =>
+                !(Number(item.id) === productId && Number(item.variantId) === variantId)
+            )
+            : [
+                ...previousWishlist,
+                normalizeHotDealItem({
                     ...product,
-
                     id: productId,
-
                     variantId,
-
-                    defaultVariant:
-                        product.selectedVariant,
-
-                    variants:
-                        product.selectedVariant
-                            ? [product.selectedVariant]
-                            : []
-                }
+                    defaultVariant: product.selectedVariant ?? product.defaultVariant ?? null,
+                    variants: product.selectedVariant
+                        ? [product.selectedVariant]
+                        : (product.variants ?? [])
+                })
             ];
-        }
 
-        setWishlist(updated);
-        setWishlistCount(updated.length);
+        setWishlist(nextWishlist);
+        setWishlistCount(nextWishlist.length);
 
         try {
-            await API.post("/api/wishlist/toggle", {
-                productId,
-                variantId // 🔥 send variant
-            });
-
+            await API.post("/api/wishlist/toggle", { productId, variantId });
             await loadWishlist();
-        } catch (err) {
-            console.error("Toggle failed", err);
+            return true;
+        } catch (error) {
+            console.error("Wishlist toggle failed:", error);
+            setWishlist(previousWishlist);
+            setWishlistCount(previousWishlist.length);
+            return false;
         }
-    };
+    }, [wishlist, loadWishlist]);
 
-    const isWishlisted = (
-        productId,
-        variantId
-    ) => {
-        return wishlist.some(
-            x =>
-                Number(x.id) === Number(productId) &&
-                Number(x.variantId) === Number(variantId)
-        );
-    };
+    const isWishlisted = useCallback((productId, variantId = 0) =>
+        wishlist.some(item =>
+            Number(item.id) === Number(productId) &&
+            Number(item.variantId) === Number(variantId)
+        ), [wishlist]);
 
     return (
-        <WishlistContext.Provider
-            value={{
-                wishlist,
-                wishlistCount,
-                toggleWishlist,
-                isWishlisted,
-                loadWishlist
-            }}
-        >
+        <WishlistContext.Provider value={{
+            wishlist,
+            wishlistCount,
+            loading,
+            toggleWishlist,
+            isWishlisted,
+            loadWishlist
+        }}>
             {children}
         </WishlistContext.Provider>
     );

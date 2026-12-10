@@ -136,8 +136,27 @@ public class WishlistController : Controller
                         x.Product
                             .DiscountPercentage,
 
+                    discountPercentage =
+                        x.Product
+                            .DiscountPercentage,
+
                     isHotDeal =
                         x.Product.IsHotDeal,
+
+                    dealEndDate =
+                        x.Product.DealEndDate,
+
+                    price =
+                        x.Product.Variants
+                            .Where(v => v.ProductVariantId == x.ProductVariantId)
+                            .Select(v => (decimal?)v.Price)
+                            .FirstOrDefault() ?? 0m,
+
+                    originalPrice =
+                        x.Product.Variants
+                            .Where(v => v.ProductVariantId == x.ProductVariantId)
+                            .Select(v => (decimal?)v.Price)
+                            .FirstOrDefault() ?? 0m,
 
                     priceType =
                         (x.Product.PriceType ?? "")

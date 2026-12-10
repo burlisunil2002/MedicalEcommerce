@@ -23,6 +23,7 @@ import {
 import {
     useCart
 } from "../../context/CartContext";
+import { getHotDealPricing } from "../../utils/hotDealPricing";
 
 
 const money = value =>
@@ -82,29 +83,9 @@ export default function ProductPurchaseSection({
         );
 
 
-    const isHotDealAccepted =
-        (product?.isHotDeal ?? product?.IsHotDeal) === true;
-
-    const discountPercentage = Math.max(
-        0,
-        Math.min(100, Number(product?.discountPercentage ?? product?.DiscountPercentage ?? 0))
-    );
-
-    const dealEndRaw = product?.dealEndDate ?? product?.DealEndDate;
-    const dealEndTime = dealEndRaw ? new Date(dealEndRaw).getTime() : NaN;
-    const hasValidFutureDealEnd =
-        Number.isFinite(dealEndTime) && Date.now() <= dealEndTime;
-
-    // Only a seller-accepted, non-expired Hot Deal can reduce the price.
-    const discount =
-        isHotDealAccepted && discountPercentage > 0 && hasValidFutureDealEnd
-            ? discountPercentage
-            : 0;
-
-    const finalPrice =
-        discount > 0
-            ? price - (price * discount) / 100
-            : price;
+    const dealPricing = getHotDealPricing(product, price);
+    const discount = dealPricing.discount;
+    const finalPrice = dealPricing.finalPrice;
 
 
     /*

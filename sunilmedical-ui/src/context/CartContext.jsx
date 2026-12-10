@@ -9,97 +9,15 @@
 } from "react";
 
 import API from "../services/api";
+import { getHotDealPricing, normalizeHotDealItem } from "../utils/hotDeal";
 
 const CartContext = createContext(null);
 
 /**
- * Resolve the actual payable unit price for optimistic cart calculations.
- *
- * Priority:
- * 1. Explicit final/discounted price returned by the API.
- * 2. Base unit price less a per-unit discount amount.
- * 3. Base unit price less the product discount percentage.
- *
- * DiscountAmount is treated as a per-unit amount. The backend cart response
- * remains authoritative for persisted totals and coupon/shipping calculations.
+ * Hot Deal pricing is shared with CartItem and Wishlist.
+ * Only explicitly accepted, valid, unexpired deals can reduce a price.
  */
-const getDiscountedUnitPrice = (item) => {
-    const product = item?.product ?? {};
-    const variant = item?.variant ?? item?.productVariant ?? {};
-
-    const basePrice = (() => {
-        const candidates = [
-            item?.originalUnitPrice, item?.originalPrice, item?.unitPrice, item?.price,
-            product?.originalUnitPrice, product?.originalPrice, product?.price,
-            variant?.originalUnitPrice, variant?.originalPrice, variant?.price
-        ];
-        for (const value of candidates) {
-            if (value !== null && value !== undefined && value !== "") {
-                const number = Number(value);
-                if (Number.isFinite(number) && number >= 0) return number;
-            }
-        }
-        return 0;
-    })();
-
-    // Require the explicit seller acceptance flag. A precomputed finalPrice
-    // from an API is not trusted to activate a deal by itself.
-    const isHotDealAccepted =
-        (item?.isHotDeal ?? item?.IsHotDeal ??
-            product?.isHotDeal ?? product?.IsHotDeal) === true;
-
-    if (!isHotDealAccepted) return basePrice;
-
-    const endRaw =
-        item?.dealEndDate ?? item?.DealEndDate ??
-        product?.dealEndDate ?? product?.DealEndDate;
-    const endTime = endRaw ? new Date(endRaw).getTime() : NaN;
-    if (!Number.isFinite(endTime) || Date.now() > endTime) return basePrice;
-
-    const firstValid = (...values) => {
-        for (const value of values) {
-            if (value !== null && value !== undefined && value !== "") {
-                const number = Number(value);
-                if (Number.isFinite(number) && number >= 0) return number;
-            }
-        }
-        return null;
-    };
-
-    const explicitFinalPrice = firstValid(
-        item?.finalUnitPrice, item?.finalPrice, item?.discountedPrice,
-        item?.sellingPrice, item?.priceAfterDiscount,
-        product?.finalUnitPrice, product?.finalPrice, product?.discountedPrice,
-        product?.sellingPrice, variant?.finalUnitPrice, variant?.finalPrice,
-        variant?.discountedPrice, variant?.sellingPrice
-    );
-
-    if (explicitFinalPrice !== null) {
-        return Math.round((explicitFinalPrice + Number.EPSILON) * 100) / 100;
-    }
-
-    const discountAmount = firstValid(
-        item?.discountAmount, item?.productDiscountAmount,
-        product?.discountAmount, product?.productDiscountAmount,
-        variant?.discountAmount
-    );
-
-    const discountPercentage = firstValid(
-        item?.discountPercentage, item?.productDiscountPercentage,
-        product?.discountPercentage, product?.productDiscountPercentage,
-        variant?.discountPercentage
-    );
-
-    let discountPerUnit = 0;
-    if (discountAmount !== null && discountAmount > 0) {
-        discountPerUnit = discountAmount;
-    } else if (discountPercentage !== null && discountPercentage > 0) {
-        discountPerUnit = basePrice * Math.min(discountPercentage, 100) / 100;
-    }
-
-    const finalPrice = Math.max(0, basePrice - Math.min(basePrice, discountPerUnit));
-    return Math.round((finalPrice + Number.EPSILON) * 100) / 100;
-};
+const getDiscountedUnitPrice = (item) => getHotDealPricing(item).unitPrice;
 
 const calculateCartLineTotal = (item, quantity) => {
     const unitPrice = getDiscountedUnitPrice(item);
@@ -119,6 +37,10 @@ export const CartProvider = ({ children }) => {
     const [summary, setSummary] = useState({});
     const [cartCount, setCartCount] = useState(0);
     const [loading, setLoading] = useState(true);
+    const [couponLoading, setCouponLoading] = useState(false);
+    const [error, setError] = useState(null);
+    const [itemUpdating, setItemUpdating] = useState({});
+    const [removingItems, setRemovingItems] = useState({});
 
     const mountedRef = useRef(false);
     const requestIdRef = useRef(0);
@@ -145,10 +67,14 @@ export const CartProvider = ({ children }) => {
             setSummary(data.summary);
         }
 
-        if (Array.isArray(data.items)) {
-            setItems(data.items);
-        } else if (Array.isArray(data.cartItems)) {
-            setItems(data.cartItems);
+        const incomingItems = Array.isArray(data.items)
+            ? data.items
+            : Array.isArray(data.cartItems)
+                ? data.cartItems
+                : null;
+
+        if (incomingItems) {
+            setItems(incomingItems.map(normalizeHotDealItem));
         }
     }, []);
 
@@ -195,10 +121,11 @@ export const CartProvider = ({ children }) => {
                  * returned an array.
                  */
                 if (Array.isArray(data?.items)) {
-                    setItems(data.items);
+                    setItems(data.items.map(normalizeHotDealItem));
                 } else if (Array.isArray(data?.cartItems)) {
-                    setItems(data.cartItems);
+                    setItems(data.cartItems.map(normalizeHotDealItem));
                 }
+                setError(null);
 
                 if (data?.summary) {
                     setSummary(data.summary);
@@ -224,6 +151,7 @@ export const CartProvider = ({ children }) => {
                  * already-visible cart data.
                  */
                 if (!silent && mountedRef.current) {
+                    setError(error?.response?.data?.message || "Unable to load your cart.");
                     resetCart();
                 }
 
@@ -530,6 +458,7 @@ export const CartProvider = ({ children }) => {
                 });
             });
 
+            setItemUpdating(previous => ({ ...previous, [`${pid}-${vid}`]: true }));
             try {
                 const response = await API.put(
                     "/api/cart/update",
@@ -601,6 +530,8 @@ export const CartProvider = ({ children }) => {
                 }
 
                 return false;
+            } finally {
+                setItemUpdating(previous => ({ ...previous, [`${pid}-${vid}`]: false }));
             }
         },
         [loadCart, syncCartResponse]
@@ -644,6 +575,7 @@ export const CartProvider = ({ children }) => {
             const removedQty =
                 Number(removedItem?.quantity) || 0;
 
+            setRemovingItems(previous => ({ ...previous, [`${pid}-${vid}`]: true }));
             setCartCount((previous) =>
                 Math.max(
                     0,
@@ -730,6 +662,8 @@ export const CartProvider = ({ children }) => {
                 }
 
                 return false;
+            } finally {
+                setRemovingItems(previous => ({ ...previous, [`${pid}-${vid}`]: false }));
             }
         },
         [loadCart, syncCartResponse]
@@ -755,6 +689,7 @@ export const CartProvider = ({ children }) => {
                 };
             }
 
+            setCouponLoading(true);
             try {
                 const response =
                     await API.post(
@@ -787,6 +722,8 @@ export const CartProvider = ({ children }) => {
                             ?.message ||
                         "Invalid coupon.",
                 };
+            } finally {
+                setCouponLoading(false);
             }
         },
         [syncCartResponse]
@@ -860,6 +797,11 @@ export const CartProvider = ({ children }) => {
             summary,
             cartCount,
             loading,
+            initialLoading: loading,
+            couponLoading,
+            error,
+            itemUpdating,
+            removingItems,
 
             addToCart,
             updateCart,
@@ -873,6 +815,10 @@ export const CartProvider = ({ children }) => {
             summary,
             cartCount,
             loading,
+            couponLoading,
+            error,
+            itemUpdating,
+            removingItems,
 
             addToCart,
             updateCart,

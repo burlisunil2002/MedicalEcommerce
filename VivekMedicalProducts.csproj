@@ -110,7 +110,6 @@
 	</ItemGroup>
 
 
-	 
 <Target Name = "PublishReact" BeforeTargets = "Publish" >
 
 	<Message Text = "========== Building React Application ==========" Importance = "high" />
@@ -146,6 +145,7 @@
 		SkipUnchangedFiles="true" />
 
 	</Target> 
+	
 
 
 </Project>

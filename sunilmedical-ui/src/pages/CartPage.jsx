@@ -16,6 +16,7 @@ import {
 import CartItem from "../components/CartItem";
 import SummaryCard from "../components/SummaryCard";
 import SmallCubeLoader from "../components/loader/SmallCubeLoader";
+import { getHotDealPricing } from "../utils/hotDeal";
 
 
 // ============================================================
@@ -341,6 +342,30 @@ export default function CartPage() {
             [items]
         );
 
+    // Keep server delivery/coupon/tax fields, but ensure the cart
+    // summary visibly includes eligible Hot Deal savings.
+    const displaySummary = useMemo(() => {
+        const list = Array.isArray(items) ? items : [];
+        const dealSavings = list.reduce((sum, item) => {
+            const pricing = getHotDealPricing(item);
+            const quantity = Math.max(0, Number(item?.quantity ?? 0));
+            return sum + pricing.savingsPerUnit * quantity;
+        }, 0);
+
+        const serverSaved = Number(
+            summary?.saved ?? summary?.productDiscount ?? summary?.discount ?? 0
+        );
+
+        // Keep the server-calculated payable total authoritative. The UI may
+        // surface calculated deal savings, but must never silently alter the
+        // amount that checkout/payment will submit.
+        return {
+            ...summary,
+            saved: Math.max(Number.isFinite(serverSaved) ? serverSaved : 0, dealSavings),
+            hotDealSavings: dealSavings
+        };
+    }, [items, summary]);
+
 
     // =========================================================
     // NAVIGATION
@@ -660,9 +685,9 @@ export default function CartPage() {
                                         item => (
                                             <CartItem
                                                 key={`
-                                                    ${ item?.productId }
+                                                    ${item?.productId}
 -
-    ${ item?.variantId ?? 0 }
+    ${item?.variantId ?? 0}
 `}
                                                 item={item}
                                             />
@@ -703,7 +728,7 @@ export default function CartPage() {
                              */}
 
                             <SummaryCard
-                                summary={summary}
+                                summary={displaySummary}
                                 coupon={coupon}
                                 setCoupon={setCoupon}
                                 applyCoupon={applyCoupon}
@@ -795,9 +820,9 @@ export default function CartPage() {
                                     >
                                         ₹
                                         {Number(
-                                            summary?.total ??
-                                            summary?.grandTotal ??
-                                            summary?.finalTotal ??
+                                            displaySummary?.total ??
+                                            displaySummary?.grandTotal ??
+                                            displaySummary?.finalTotal ??
                                             0
                                         ).toFixed(2)}
                                     </p>

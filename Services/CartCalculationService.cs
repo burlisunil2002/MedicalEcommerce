@@ -13,15 +13,14 @@ namespace VivekMedicalProducts.Services
         );
     }
 
-    public class CartCalculationService
-        : ICartCalculationService
+    public class CartCalculationService : ICartCalculationService
     {
         private readonly ApplicationDbContext _context;
         private readonly ICouponService _couponService;
 
         public CartCalculationService(
             ApplicationDbContext context,
-            ICouponService couponService)   
+            ICouponService couponService)
         {
             _context = context;
             _couponService = couponService;
@@ -50,282 +49,195 @@ namespace VivekMedicalProducts.Services
                 )
                 .ToListAsync();
 
+            // DealEndDate is a non-nullable DateTime in ProductModel.
+            // A default DateTime value (DateTime.MinValue) is treated as expired.
+            var now = DateTime.UtcNow;
+
             decimal subtotal = 0m;
             decimal productDiscount = 0m;
 
             // -------------------------------------------------
             // PRODUCT TOTALS
-            // Product prices are GST-INCLUSIVE
+            // Product prices are GST-INCLUSIVE.
+            // A Hot Deal is valid only when the seller accepted it,
+            // the percentage is between 0 and 100, and it has not expired.
             // -------------------------------------------------
 
             foreach (var cartItem in carts)
             {
-                if (
-                    cartItem.Product == null ||
-                    cartItem.ProductVariant == null
-                )
+                if (cartItem.Product == null ||
+                    cartItem.ProductVariant == null)
                 {
                     continue;
                 }
 
-                var quantity =
-                    Math.Max(
-                        1,
-                        cartItem.Quantity
-                    );
+                var quantity = Math.Max(1, cartItem.Quantity);
 
-                var originalPrice =
-                    Math.Max(
-                        0m,
-                        cartItem.ProductVariant.Price
-                    );
+                var originalPrice = Math.Max(
+                    0m,
+                    cartItem.ProductVariant.Price
+                );
 
-                var discountPercentage =
-                    Math.Max(
-                        0m,
-                        cartItem.Product.DiscountPercentage
-                    );
+                var discountPercentage = cartItem.Product.DiscountPercentage;
 
-                var finalUnitPrice =
+                var isHotDealActive =
                     cartItem.Product.IsHotDeal &&
-                    discountPercentage > 0m
-                        ? originalPrice -
-                          (
-                              originalPrice *
-                              discountPercentage /
-                              100m
-                          )
-                        : originalPrice;
+                    discountPercentage > 0m &&
+                    discountPercentage <= 100m &&
+                    cartItem.Product.DealEndDate > now;
 
-                finalUnitPrice =
-                    Math.Max(
-                        0m,
-                        finalUnitPrice
-                    );
+                var finalUnitPrice = isHotDealActive
+                    ? originalPrice -
+                      (originalPrice * discountPercentage / 100m)
+                    : originalPrice;
 
-                var originalLineTotal =
-                    originalPrice *
-                    quantity;
+                finalUnitPrice = Math.Max(0m, finalUnitPrice);
 
-                var finalLineTotal =
-                    finalUnitPrice *
-                    quantity;
-
-                var itemDiscount =
-                    originalLineTotal -
-                    finalLineTotal;
+                var originalLineTotal = originalPrice * quantity;
+                var finalLineTotal = finalUnitPrice * quantity;
+                var itemDiscount = originalLineTotal - finalLineTotal;
 
                 subtotal += finalLineTotal;
-
-                productDiscount +=
-                    Math.Max(
-                        0m,
-                        itemDiscount
-                    );
+                productDiscount += Math.Max(0m, itemDiscount);
             }
 
-            subtotal =
-                Math.Round(
-                    subtotal,
-                    2,
-                    MidpointRounding.AwayFromZero
-                );
+            subtotal = Math.Round(
+                subtotal,
+                2,
+                MidpointRounding.AwayFromZero
+            );
 
-            productDiscount =
-                Math.Round(
-                    productDiscount,
-                    2,
-                    MidpointRounding.AwayFromZero
-                );
+            productDiscount = Math.Round(
+                productDiscount,
+                2,
+                MidpointRounding.AwayFromZero
+            );
 
             // -------------------------------------------------
             // COUPON
-            // Coupon is applied to the GST-INCLUSIVE
-            // product selling amount.
+            // Coupon is applied to the GST-inclusive product amount.
             // -------------------------------------------------
 
-            var couponDiscount =
-                _couponService.CalculateDiscount(
-                    couponCode,
-                    subtotal
-                );
+            var couponDiscount = _couponService.CalculateDiscount(
+                couponCode,
+                subtotal
+            );
 
-            couponDiscount =
-                Math.Clamp(
-                    Math.Round(
-                        couponDiscount,
-                        2,
-                        MidpointRounding.AwayFromZero
-                    ),
-                    0m,
-                    subtotal
-                );
+            couponDiscount = Math.Clamp(
+                Math.Round(
+                    couponDiscount,
+                    2,
+                    MidpointRounding.AwayFromZero
+                ),
+                0m,
+                subtotal
+            );
 
             // -------------------------------------------------
             // DELIVERY
             // -------------------------------------------------
 
-            decimal delivery =
-                subtotal >= 500m
-                    ? 0m
-                    : 80m;
+            decimal delivery = subtotal >= 500m ? 0m : 80m;
 
             // -------------------------------------------------
             // FINAL PAYABLE
             // -------------------------------------------------
 
-            var total =
-                subtotal +
-                delivery -
-                couponDiscount;
+            var total = subtotal + delivery - couponDiscount;
+            total = Math.Max(0m, total);
 
-            total =
-                Math.Max(
-                    0m,
-                    total
-                );
-
-            total =
-                Math.Round(
-                    total,
-                    2,
-                    MidpointRounding.AwayFromZero
-                );
+            total = Math.Round(
+                total,
+                2,
+                MidpointRounding.AwayFromZero
+            );
 
             // -------------------------------------------------
             // GST-INCLUSIVE EXTRACTION
-            //
-            // IMPORTANT:
-            // GST is NOT added to subtotal.
-            // It is extracted from the GST-inclusive amount.
-            //
-            // Coupon is a reduction of the customer-facing
-            // product amount, so GST shown here is based on
-            // the amount after coupon.
+            // GST is not added again to subtotal.
+            // Coupon reduction is allocated proportionally
+            // across product lines before extracting GST.
             // -------------------------------------------------
 
-            decimal amountAfterCoupon =
-                Math.Max(
+            decimal gst = 0m;
+            decimal taxableAmount = 0m;
+
+            foreach (var cartItem in carts)
+            {
+                if (cartItem.Product == null ||
+                    cartItem.ProductVariant == null)
+                {
+                    continue;
+                }
+
+                var quantity = Math.Max(1, cartItem.Quantity);
+
+                var originalPrice = Math.Max(
                     0m,
-                    subtotal - couponDiscount
+                    cartItem.ProductVariant.Price
                 );
 
-            decimal gst = 0m;
+                var discountPercentage = cartItem.Product.DiscountPercentage;
 
-            decimal taxableAmount =
-                0m;
+                // Keep the GST calculation on exactly the same
+                // Hot Deal eligibility rule as the subtotal calculation.
+                var isHotDealActive =
+                    cartItem.Product.IsHotDeal &&
+                    discountPercentage > 0m &&
+                    discountPercentage <= 100m &&
+                    cartItem.Product.DealEndDate > now;
 
-            if (carts.Count > 0)
-            {
-                foreach (var cartItem in carts)
+                var finalUnitPrice = isHotDealActive
+                    ? originalPrice -
+                      (originalPrice * discountPercentage / 100m)
+                    : originalPrice;
+
+                finalUnitPrice = Math.Max(0m, finalUnitPrice);
+
+                var lineAmount = finalUnitPrice * quantity;
+
+                // Allocate coupon proportionally across product lines.
+                decimal allocatedCoupon = 0m;
+
+                if (subtotal > 0m && couponDiscount > 0m)
                 {
-                    if (
-                        cartItem.Product == null ||
-                        cartItem.ProductVariant == null
-                    )
-                    {
-                        continue;
-                    }
-
-                    var quantity =
-                        Math.Max(
-                            1,
-                            cartItem.Quantity
-                        );
-
-                    var originalPrice =
-                        Math.Max(
-                            0m,
-                            cartItem.ProductVariant.Price
-                        );
-
-                    var discountPercentage =
-                        Math.Max(
-                            0m,
-                            cartItem.Product.DiscountPercentage
-                        );
-
-                    var finalUnitPrice =
-                        cartItem.Product.IsHotDeal &&
-                        discountPercentage > 0m
-                            ? originalPrice -
-                              (
-                                  originalPrice *
-                                  discountPercentage /
-                                  100m
-                              )
-                            : originalPrice;
-
-                    finalUnitPrice =
-                        Math.Max(
-                            0m,
-                            finalUnitPrice
-                        );
-
-                    var lineAmount =
-                        finalUnitPrice *
-                        quantity;
-
-                    // Allocate coupon proportionally
-                    // across product lines.
-                    decimal allocatedCoupon = 0m;
-
-                    if (
-                        subtotal > 0m &&
-                        couponDiscount > 0m
-                    )
-                    {
-                        allocatedCoupon =
-                            couponDiscount *
-                            lineAmount /
-                            subtotal;
-                    }
-
-                    var lineAfterCoupon =
-                        Math.Max(
-                            0m,
-                            lineAmount -
-                            allocatedCoupon
-                        );
-
-                    var gstPercentage =
-                        Math.Max(
-                            0m,
-                            cartItem.Product.GSTPercentage
-                        );
-
-                    // GST-inclusive extraction
-                    var lineGst =
-                        gstPercentage > 0m
-                            ? lineAfterCoupon *
-                              gstPercentage /
-                              (100m + gstPercentage)
-                            : 0m;
-
-                    var lineTaxable =
-                        lineAfterCoupon -
-                        lineGst;
-
-                    gst += lineGst;
-
-                    taxableAmount +=
-                        lineTaxable;
+                    allocatedCoupon =
+                        couponDiscount * lineAmount / subtotal;
                 }
+
+                var lineAfterCoupon = Math.Max(
+                    0m,
+                    lineAmount - allocatedCoupon
+                );
+
+                var gstPercentage = Math.Max(
+                    0m,
+                    cartItem.Product.GSTPercentage
+                );
+
+                // GST-inclusive extraction.
+                var lineGst = gstPercentage > 0m
+                    ? lineAfterCoupon * gstPercentage /
+                      (100m + gstPercentage)
+                    : 0m;
+
+                var lineTaxable = lineAfterCoupon - lineGst;
+
+                gst += lineGst;
+                taxableAmount += lineTaxable;
             }
 
-            gst =
-                Math.Round(
-                    gst,
-                    2,
-                    MidpointRounding.AwayFromZero
-                );
+            gst = Math.Round(
+                gst,
+                2,
+                MidpointRounding.AwayFromZero
+            );
 
-            taxableAmount =
-                Math.Round(
-                    taxableAmount,
-                    2,
-                    MidpointRounding.AwayFromZero
-                );
+            taxableAmount = Math.Round(
+                taxableAmount,
+                2,
+                MidpointRounding.AwayFromZero
+            );
 
             // -------------------------------------------------
             // RETURN
@@ -333,24 +245,12 @@ namespace VivekMedicalProducts.Services
 
             return new CartTotalsDto
             {
-                Subtotal =
-                    subtotal,
-
-                GST =
-                    gst,
-
-                CouponDiscount =
-                    couponDiscount,
-
-                Delivery =
-                    delivery,
-
-                Saved =
-                    productDiscount +
-                    couponDiscount,
-
-                Total =
-                    total
+                Subtotal = subtotal,
+                GST = gst,
+                CouponDiscount = couponDiscount,
+                Delivery = delivery,
+                Saved = productDiscount + couponDiscount,
+                Total = total
             };
         }
     }

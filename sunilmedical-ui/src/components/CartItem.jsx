@@ -5,6 +5,7 @@
 } from "react";
 
 import { useCart } from "../context/CartContext";
+import { getHotDealPricing } from "../utils/hotDeal";
 
 const CartItem = memo(function CartItem({
     item
@@ -60,28 +61,11 @@ const CartItem = memo(function CartItem({
             ? maxValue
             : null;
 
-    const price =
-        Number(item?.price ?? 0);
-
-    // The cart API must include isHotDeal/IsHotDeal on each cart item
-    // (or on its nested product). Never trust a discounted finalPrice
-    // unless the seller explicitly accepted the Hot Deal.
-    const isHotDealAccepted =
-        (item?.isHotDeal ?? item?.IsHotDeal ??
-            item?.product?.isHotDeal ?? item?.product?.IsHotDeal) === true;
-
-    const finalPriceValue =
-        Number(item?.finalPrice ?? item?.finalUnitPrice);
-
-    const finalPrice =
-        isHotDealAccepted && Number.isFinite(finalPriceValue)
-            ? finalPriceValue
-            : price;
-
-    const discount =
-        isHotDealAccepted
-            ? Number(item?.discountPercentage ?? item?.product?.discountPercentage ?? 0)
-            : 0;
+    const pricing = getHotDealPricing(item);
+    const price = pricing.basePrice;
+    const finalPrice = pricing.unitPrice;
+    const discount = pricing.discountPercentage;
+    const isHotDealActive = pricing.isHotDealActive;
 
     const subtotal =
         finalPrice * qty;
@@ -345,6 +329,12 @@ const CartItem = memo(function CartItem({
                             >
                                 ₹{finalPrice.toFixed(2)}
                             </div>
+
+                            {isHotDealActive && (
+                                <div className="mt-1 inline-flex rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                                    HOT DEAL · {discount}% OFF
+                                </div>
+                            )}
 
                             {price >
                                 finalPrice && (

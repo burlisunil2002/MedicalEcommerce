@@ -547,13 +547,23 @@ namespace VivekMedicalProducts.Controllers
                     var variant = c.ProductVariant;
                     var product = c.Product;
 
-                    decimal originalPrice = variant?.Price ?? 0;
-                    decimal discountPercent = product?.DiscountPercentage ?? 0;
+                    decimal originalPrice = variant?.Price ?? 0m;
+                    decimal discountPercent = product?.DiscountPercentage ?? 0m;
+                    var dealEndDate = product?.DealEndDate;
 
-                    decimal finalPrice =
-                        product?.IsHotDeal == true && discountPercent > 0
-                            ? originalPrice - (originalPrice * discountPercent / 100m)
-                            : originalPrice;
+                    // Seller acceptance, valid percentage and future expiry are mandatory.
+                    bool isHotDealActive =
+                        product?.IsHotDeal == true &&
+                        discountPercent > 0m &&
+                        discountPercent <= 100m &&
+                        dealEndDate.HasValue &&
+                        dealEndDate.Value > DateTime.UtcNow;
+
+                    decimal appliedDiscount = isHotDealActive ? discountPercent : 0m;
+                    decimal finalPrice = Math.Round(
+                        originalPrice * (1m - appliedDiscount / 100m),
+                        2,
+                        MidpointRounding.AwayFromZero);
 
                     var variantImage = variant?.Images?
                         .OrderBy(i => i.DisplayOrder)
@@ -572,8 +582,14 @@ namespace VivekMedicalProducts.Controllers
                             .ToList() ?? new List<string>(),
                         variantName = variant?.Model ?? "",
                         price = originalPrice,
+                        originalPrice = originalPrice,
+                        basePrice = originalPrice,
                         finalPrice = finalPrice,
-                        discountPercentage = discountPercent,
+                        finalUnitPrice = finalPrice,
+                        discountPercentage = appliedDiscount,
+                        isHotDeal = product?.IsHotDeal == true,
+                        isHotDealActive = isHotDealActive,
+                        dealEndDate = dealEndDate,
                         quantity = c.Quantity,
                         lineTotal = finalPrice * c.Quantity,
                         gstPercentage = product?.GSTPercentage ?? 0,
